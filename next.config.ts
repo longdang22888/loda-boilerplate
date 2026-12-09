@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Required for Docker/Coolify deployment (multi-stage build).
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
