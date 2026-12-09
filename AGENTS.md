@@ -28,7 +28,7 @@ Quy ước cho AI coding agent làm việc trong repo này. Mục tiêu: clone v
 - Connector Engine **dual-mode**: logic gọi API đối tác viết 1 lần trong `client.ts`, dùng chung cho Dashboard, Cron và AI Agent tools.
 - Billing Việt Nam: SePay mặc định (webhook `/api/webhooks/billing`, idempotency theo `gateway_tx_id`, kiểm `transferAmount`). PayOS defer.
 - Queue: **không dùng Redis/BullMQ trong v1** — sync trực tiếp trong Route Handler/worker inline; interface mỏng `src/lib/queue/` chờ cắm sau.
-- Deploy: Docker multi-stage (`output: 'standalone'`) trên Coolify; Supabase Cloud cho Auth/Postgres.
+- Deploy: Docker multi-stage (`output: 'standalone'`); **VPS thuần = `docker-compose.prod.yml` + `Caddyfile` (Caddy SSL tự động), auto-deploy qua GitHub Actions `.github/workflows/deploy.yml` (secrets: VPS_HOST, VPS_PORT, VPS_USER, VPS_SSH_KEY, VPS_PATH)**. Coolify là phương án thay thế. Supabase Cloud cho Auth/Postgres.
 
 ## Cấu trúc thư mục
 

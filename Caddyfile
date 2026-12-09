@@ -1,0 +1,5 @@
+# Caddy tự cấp & gia hạn SSL Let's Encrypt — thay app.yourdomain.com
+# bằng domain thật của bạn trước khi up.
+app.yourdomain.com {
+	reverse_proxy app:3000
+}
