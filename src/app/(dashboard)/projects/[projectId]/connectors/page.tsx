@@ -1,6 +1,11 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ProjectNav } from "@/components/projects/project-nav";
+import {
+  ConnectorsBoard,
+  type ConnectorAccount,
+  type ConnectorConnection,
+} from "@/components/projects/connectors-board";
 
 export const instant = false;
 
@@ -19,33 +24,31 @@ export default async function ConnectorsPage({
 
   if (!project) notFound();
 
-  const connectors = [
-    { id: "gsc", name: "Google Search Console", category: "Google" },
-    { id: "ga4", name: "Google Analytics 4", category: "Google" },
-    { id: "wordpress", name: "WordPress", category: "Website & Store" },
-    { id: "woocommerce", name: "WooCommerce", category: "Website & Store" },
-  ];
+  // Bảo mật: KHÔNG select("*") trên provider_accounts — liệt kê tường minh
+  // các cột an toàn, loại trừ encrypted_credentials hoàn toàn.
+  const [{ data: accounts }, { data: connections }] = await Promise.all([
+    supabase
+      .from("provider_accounts")
+      .select(
+        "id, user_id, provider, account_label, scopes, status, last_error, created_at, updated_at"
+      ),
+    supabase
+      .from("project_connections")
+      .select(
+        "id, provider, resource_id, resource_name, is_enabled, provider_account_id, provider_accounts(account_label, status)"
+      )
+      .eq("project_id", projectId),
+  ]);
 
   return (
     <div>
       <h1 className="text-xl font-semibold">Connectors</h1>
       <ProjectNav projectId={projectId} />
-      <p className="mt-4 text-sm text-muted-foreground">
-        Card grid + OAuth/Credentials flow sẽ hoàn thiện ở Chặng 2–3. Dưới đây
-        là danh sách connector đích theo đặc tả:
-      </p>
-      <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {connectors.map((c) => (
-          <li
-            key={c.id}
-            className="rounded-md border border-border bg-card p-4"
-          >
-            <div className="font-medium">{c.name}</div>
-            <div className="text-xs text-muted-foreground">{c.category}</div>
-            <div className="mt-2 text-xs">Chưa kết nối</div>
-          </li>
-        ))}
-      </ul>
+      <ConnectorsBoard
+        projectId={projectId}
+        accounts={(accounts ?? []) as unknown as ConnectorAccount[]}
+        connections={(connections ?? []) as unknown as ConnectorConnection[]}
+      />
     </div>
   );
 }

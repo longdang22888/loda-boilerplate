@@ -1,0 +1,68 @@
+import { z } from "zod";
+import type {
+  ConnectionTestResult,
+  ConnectorAdapter,
+  ConnectorResource,
+} from "../types";
+import { wordpressManifest } from "./manifest";
+import {
+  createWordPressClient,
+  normalizeSiteUrl,
+  type WordPressConnectorClient,
+} from "./client";
+
+/** Schema credentials — validate trước khi testConnection/lưu DB. */
+export const wordpressCredentialSchema = z.object({
+  site_url: z
+    .string()
+    .url()
+    .transform((s) => normalizeSiteUrl(s)),
+  username: z.string().min(1),
+  application_password: z.string().min(1),
+});
+
+export const wordpressAdapter: ConnectorAdapter = {
+  manifest: wordpressManifest,
+
+  async testConnection(raw): Promise<ConnectionTestResult> {
+    try {
+      const creds = wordpressCredentialSchema.parse(raw);
+      const res = await fetch(
+        `${creds.site_url}/wp-json/wp/v2/users/me`,
+        {
+          headers: {
+            Authorization: `Basic ${Buffer.from(
+              `${creds.username}:${creds.application_password}`
+            ).toString("base64")}`,
+          },
+        }
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: `WordPress trả về ${res.status} — kiểm tra Application Password`,
+        };
+      }
+      const me = await res.json();
+      return { ok: true, label: creds.site_url, };
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return { ok: false, error: err.issues.map((i) => i.message).join("; ") };
+      }
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : "Unknown error",
+      };
+    }
+  },
+
+  /** Connector credentials — không có refresh; resource duy nhất là site vừa nối. */
+  async listResources(credentials): Promise<ConnectorResource[]> {
+    const url = normalizeSiteUrl(String(credentials.site_url));
+    return [{ id: url, name: url }];
+  },
+
+  createClient(credentials, resourceId): WordPressConnectorClient {
+    return createWordPressClient(credentials, resourceId);
+  },
+};
