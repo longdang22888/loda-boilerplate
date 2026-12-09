@@ -9,6 +9,8 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
+# Bật output: 'standalone' trong next.config.ts
+ENV DOCKER_BUILD=1
 # NEXT_PUBLIC_* được nhúng vào bundle lúc build — truyền qua build.args của compose.
 ARG NEXT_PUBLIC_APP_URL
 ARG NEXT_PUBLIC_SUPABASE_URL
