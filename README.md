@@ -15,3 +15,4 @@ npm run dev
 3. Deploy: `docker build -t loda-boilerplate .` → Coolify (port 3000).
 
 Kiến trúc, quy ước và roadmap 4 chặng xem `AGENTS.md`.
+Kinh nghiệm triển khai Connector và checklist provider mới xem [docs/lessons-learned.md](docs/lessons-learned.md).

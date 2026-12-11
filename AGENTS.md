@@ -47,6 +47,10 @@ src/lib/google-oauth.ts                       # OAuth2 dùng chung GSC/GA4 + aut
 src/lib/queue/                                # interface mỏng, DEFER Redis
 ```
 
+## Kinh nghiệm triển khai
+
+Các pitfall OAuth, credential, migration, deploy và UI đã được gom ở [docs/lessons-learned.md](docs/lessons-learned.md). Đọc tài liệu này trước khi thêm provider hoặc thay flow OAuth.
+
 ## Quy tắc bắt buộc
 
 1. **Credentials**: chỉ lưu đã mã hóa AES-256-GCM (`iv:tag:ciphertext`, key `ENCRYPTION_KEY`); giải mã và gọi API đối tác **chỉ ở Server Actions / Route Handlers**; không bao giờ query `encrypted_credentials` từ Client Component; không echo token/key ra URL, log hay response; lưu lại phải test connection server-side trước.
