@@ -24,6 +24,7 @@ export const appConfig = {
     aiProviders: true,
     storage: true,
     teamRbac: true,
+    notifications: true,
   },
 } as const;
 

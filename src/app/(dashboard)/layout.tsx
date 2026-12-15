@@ -5,6 +5,7 @@ import { appConfig } from "@/config/app";
 import { isAdminEmail } from "@/lib/admin-auth";
 import { ProjectSwitcher } from "@/components/projects/project-switcher";
 import { SignOutButton } from "@/components/projects/sign-out-button";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 
 // Dashboard đọc cookies/Supabase mỗi request — chặn prerender.
 export const instant = false;
@@ -36,7 +37,10 @@ export default async function DashboardLayout({
   return (
     <div className="flex min-h-screen">
       <aside className="flex w-60 shrink-0 flex-col border-r border-border p-3">
-        <div className="mb-2 px-1 text-sm font-semibold">{appConfig.name}</div>
+        <div className="mb-2 flex items-center justify-between px-1">
+          <span className="text-sm font-semibold">{appConfig.name}</span>
+          {appConfig.features.notifications && <NotificationBell userId={user.id} />}
+        </div>
         <ProjectSwitcher
           projects={projects ?? []}
           currentId={null}
