@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireProjectOwner } from "@/lib/authz";
 import { assertPublicSiteUrl } from "@/lib/ssrf";
+import { assertConnectionLimit } from "@/lib/billing/entitlements";
 import { encryptJson } from "@/lib/crypto";
 import { isSupportedProvider } from "@/connectors/registry";
 import { wordpressAdapter } from "@/connectors/wordpress/adapter";
@@ -45,8 +46,12 @@ export async function connectWordPressAction(
     const admin0 = createAdminClient();
     try {
       await requireProjectOwner(admin0, user.id, projectId);
-    } catch {
-      return { error: "Không có quyền với project này", data: null };
+      await assertConnectionLimit(admin0, user.id, projectId);
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : "Không gắn thêm được",
+        data: null,
+      };
     }
 
     // 1. Validate + test connection TRƯỚC khi lưu.
@@ -122,8 +127,12 @@ export async function attachResourceAction(
     const admin = createAdminClient();
     try {
       await requireProjectOwner(admin, user.id, projectId);
-    } catch {
-      return { error: "Không có quyền với project này", data: null };
+      await assertConnectionLimit(admin, user.id, projectId);
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : "Không gắn thêm được",
+        data: null,
+      };
     }
     const { data: account } = await admin
       .from("provider_accounts")

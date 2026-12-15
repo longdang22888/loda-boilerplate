@@ -76,3 +76,26 @@ export async function assertPublicSiteUrl(raw: string): Promise<string> {
   }
   return url.toString().replace(/\/+$/, "");
 }
+
+/**
+ * Fetch chỉ qua host công khai, kể cả khi server redirect (301/302/307/308).
+ * Dùng `redirect: "manual"` rồi validate từng Location trước khi theo —
+ * chặn domain public redirect ngược về 127.0.0.1. Tối đa 3 hop.
+ */
+export async function fetchPublicUrl(
+  raw: string,
+  init?: RequestInit,
+  maxRedirects = 3
+): Promise<Response> {
+  let current = await assertPublicSiteUrl(raw);
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const res = await fetch(current, { ...init, redirect: "manual" });
+    if (![301, 302, 303, 307, 308].includes(res.status)) return res;
+    const location = res.headers.get("location");
+    await res.arrayBuffer().catch(() => undefined);
+    if (!location) throw new Error("Redirect thiếu Location — dừng để an toàn");
+    if (hop === maxRedirects) throw new Error("Quá nhiều redirect — dừng để an toàn");
+    current = await assertPublicSiteUrl(new URL(location, current).toString());
+  }
+  throw new Error("Quá nhiều redirect — dừng để an toàn");
+}

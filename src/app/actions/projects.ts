@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { assertProjectLimit } from "@/lib/billing/entitlements";
 
 export type CreateProjectResult = {
   error: string | null;
@@ -20,6 +21,15 @@ export async function createProject(
 
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Tên project không được để trống", projectId: null };
+
+  try {
+    await assertProjectLimit(supabase, user.id);
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : "Vượt hạn mức gói",
+      projectId: null,
+    };
+  }
 
   const { data, error } = await supabase
     .from("projects")

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { assertPublicSiteUrl } from "@/lib/ssrf";
+import { assertPublicSiteUrl, fetchPublicUrl } from "@/lib/ssrf";
 import type {
   ConnectionTestResult,
   ConnectorAdapter,
@@ -28,9 +28,9 @@ export const wordpressAdapter: ConnectorAdapter = {
   async testConnection(raw): Promise<ConnectionTestResult> {
     try {
       const creds = wordpressCredentialSchema.parse(raw);
-      // Chặn SSRF: bắt buộc host công khai + https ở production.
+      // Chặn SSRF: host công khai + validate từng hop redirect.
       const safeUrl = await assertPublicSiteUrl(creds.site_url);
-      const res = await fetch(
+      const res = await fetchPublicUrl(
         `${safeUrl}/wp-json/wp/v2/users/me`,
         {
           headers: {

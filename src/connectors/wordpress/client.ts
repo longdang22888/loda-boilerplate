@@ -1,3 +1,5 @@
+import { fetchPublicUrl } from "@/lib/ssrf";
+
 export type WordPressCredentials = {
   site_url: string;
   username: string;
@@ -38,7 +40,7 @@ export function createWordPressClient(
   };
 
   async function get<T>(path: string): Promise<T> {
-    const res = await fetch(`${base}${path}`, { headers });
+    const res = await fetchPublicUrl(`${base}${path}`, { headers });
     const data = await res.json();
     if (!res.ok) {
       throw new Error(
@@ -70,7 +72,7 @@ export function createWordPressClient(
 
     async createDraftPost({ title, content }) {
       // AN TOÀN: luôn ép cứng status draft — không bao giờ publish trực tiếp.
-      const res = await fetch(`${base}/wp-json/wp/v2/posts`, {
+      const res = await fetchPublicUrl(`${base}/wp-json/wp/v2/posts`, {
         method: "POST",
         headers,
         body: JSON.stringify({ title, content, status: "draft" }),
