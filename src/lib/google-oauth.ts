@@ -1,5 +1,5 @@
 /**
- * Helper Google OAuth dùng chung cho mọi connector Google (GSC — GA4).
+ * Helper Google OAuth2 dùng chung cho các connector Google (nếu dự án sử dụng).
  * Chỉ dùng ở server. Client credentials đến từ biến:
  *   GOOGLE_CONNECTOR_CLIENT_ID / GOOGLE_CONNECTOR_SECRET / GOOGLE_CONNECTOR_REDIRECT_URI
  */

@@ -4,7 +4,6 @@ import { z } from "zod";
  * Chuẩn ConnectorAdapter — mọi connector triển khai theo đúng interface này.
  * Thêm provider mới: tạo `src/connectors/<id>/{manifest,adapter}.ts` +
  * 1 dòng trong `registry.ts`. Không sửa UI hay API route lõi.
- * Tool AI gắn cờ `access: read | write` khi bổ sung tools.
  */
 
 // Mở cho mọi SaaS — DB (0005) đã bỏ CHECK, validate ở tầng app (registry).

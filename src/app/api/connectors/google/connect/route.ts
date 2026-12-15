@@ -3,9 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { signOAuthState } from "@/lib/crypto";
 import { buildGoogleAuthUrl } from "@/lib/google-oauth";
 import { getAdapter, isSupportedProvider } from "@/connectors/registry";
+import { appConfig } from "@/config/app";
 
 /** Bắt đầu OAuth Google cho mọi connector `oauth2` (tra cứu theo registry). */
 export async function GET(request: Request) {
+  if (!appConfig.features.connectors) {
+    return NextResponse.json({ error: "Module connectors đang tắt" }, { status: 404 });
+  }
   const { searchParams } = new URL(request.url);
   const projectId = searchParams.get("projectId");
   const provider = searchParams.get("provider");

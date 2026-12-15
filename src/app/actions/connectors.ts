@@ -8,6 +8,12 @@ import { assertPublicSiteUrl } from "@/lib/ssrf";
 import { assertConnectionLimit } from "@/lib/billing/entitlements";
 import { encryptJson } from "@/lib/crypto";
 import { getAdapter, isSupportedProvider } from "@/connectors/registry";
+import { appConfig } from "@/config/app";
+
+const MODULE_OFF: ActionResult = {
+  error: "Module connectors đang tắt",
+  data: null,
+};
 
 export type ActionResult = {
   error: string | null;
@@ -33,6 +39,7 @@ export async function connectCredentialsAction(
   formData: FormData
 ): Promise<ActionResult> {
   try {
+    if (!appConfig.features.connectors) return MODULE_OFF;
     const { user } = await requireUser();
     const provider = String(formData.get("provider") ?? "");
     const projectId = String(formData.get("projectId") ?? "");
@@ -131,6 +138,7 @@ export async function attachResourceAction(
   formData: FormData
 ): Promise<ActionResult> {
   try {
+    if (!appConfig.features.connectors) return MODULE_OFF;
     const { user } = await requireUser();
     const projectId = String(formData.get("projectId") ?? "");
     const accountId = String(formData.get("accountId") ?? "");
@@ -201,6 +209,7 @@ export async function toggleConnectionAction(
   enabled: boolean
 ): Promise<ActionResult> {
   try {
+    if (!appConfig.features.connectors) return MODULE_OFF;
     const { user } = await requireUser();
     const admin = createAdminClient();
     try {
@@ -231,6 +240,7 @@ export async function disconnectConnectionAction(
   projectId: string
 ): Promise<ActionResult> {
   try {
+    if (!appConfig.features.connectors) return MODULE_OFF;
     const { user } = await requireUser();
     const admin = createAdminClient();
     try {

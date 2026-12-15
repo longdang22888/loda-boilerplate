@@ -1,4 +1,4 @@
-import type { ConnectorManifest } from "../types";
+import type { ConnectorManifest } from "@/connectors/types";
 
 /** Scopes GSC Chặng 2 — dùng chung cho connect route + auth. */
 export const GSC_SCOPES = [

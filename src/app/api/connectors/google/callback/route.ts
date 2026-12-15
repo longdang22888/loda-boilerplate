@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptJson, verifyOAuthState } from "@/lib/crypto";
 import { isSupportedProvider } from "@/connectors/registry";
+import { appConfig } from "@/config/app";
 import {
   exchangeGoogleCode,
   fetchGoogleUserEmail,
@@ -14,6 +15,9 @@ import {
  * connectors để chọn site gắn vào project.
  */
 export async function GET(request: Request) {
+  if (!appConfig.features.connectors) {
+    return NextResponse.json({ error: "Module connectors đang tắt" }, { status: 404 });
+  }
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const state = searchParams.get("state");
@@ -62,7 +66,7 @@ export async function GET(request: Request) {
 
     return NextResponse.redirect(
       new URL(
-        `/projects/${payload.projectId}/connectors?connected=gsc&accountId=${account.id}`,
+        `/projects/${payload.projectId}/connectors?connected=${payload.provider}&accountId=${account.id}`,
         origin
       )
     );

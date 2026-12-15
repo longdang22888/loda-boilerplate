@@ -1,5 +1,5 @@
 import { ensureFreshGoogleToken } from "@/lib/google-oauth";
-import type { ConnectorAdapter, ConnectorResource } from "../types";
+import type { ConnectorAdapter, ConnectorResource } from "@/connectors/types";
 import { gscManifest, GSC_SCOPES } from "./manifest";
 import { createGscClient, type GscConnectorClient } from "./client";
 

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { listConnectorManifests } from "@/connectors/registry";
+import { appConfig } from "@/config/app";
 import { ProjectNav } from "@/components/projects/project-nav";
 import {
   ConnectorsBoard,
@@ -15,6 +16,7 @@ export default async function ConnectorsPage({
 }: {
   params: Promise<{ projectId: string }>;
 }) {
+  if (!appConfig.features.connectors) notFound();
   const { projectId } = await params;
   const supabase = await createClient();
   const { data: project } = await supabase

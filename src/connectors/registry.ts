@@ -7,16 +7,12 @@ import type {
   ConnectorProviderId,
   PublicConnectorManifest,
 } from "./types";
-import { gscAdapter } from "./gsc/adapter";
-import { wordpressAdapter } from "./wordpress/adapter";
 
 /**
- * Danh sách connector đã đăng ký — thêm provider mới (ga4, woocommerce,
- * slack, notion…) chỉ cần thêm 1 dòng ở đây, không sửa UI/API lõi.
+ * Danh sách connector đã đăng ký — mặc định rỗng.
+ * Đăng ký adapter của dự án tại đây (xem mẫu trong examples/connectors/).
  */
 export const connectors: Record<string, ConnectorAdapter> = {
-  gsc: gscAdapter,
-  wordpress: wordpressAdapter,
 };
 
 /** Manifest public (thuần JSON) cho UI schema-driven. */

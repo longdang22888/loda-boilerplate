@@ -1,4 +1,4 @@
-import type { ConnectorManifest } from "../types";
+import type { ConnectorManifest } from "@/connectors/types";
 
 export const wordpressManifest: ConnectorManifest = {
   id: "wordpress",

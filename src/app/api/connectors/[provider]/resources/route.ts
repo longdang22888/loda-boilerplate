@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdapter, getFreshAccountCredentials } from "@/connectors/registry";
+import { appConfig } from "@/config/app";
 
 /** Danh sách resources (verified sites…) của 1 provider_account — chỉ owner. */
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ provider: string }> }
 ) {
+  if (!appConfig.features.connectors) {
+    return NextResponse.json({ error: "Module connectors đang tắt" }, { status: 404 });
+  }
   const { provider } = await params;
   const { searchParams } = new URL(request.url);
   const accountId = searchParams.get("accountId");

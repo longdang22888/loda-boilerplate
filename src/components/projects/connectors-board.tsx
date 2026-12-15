@@ -142,6 +142,15 @@ export function ConnectorsBoard({
     }
   }
 
+  if (manifests.length === 0) {
+    return (
+      <div className="mt-4 rounded-md border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+        Chưa có connector nào được đăng ký trong{" "}
+        <span className="font-mono">src/connectors/registry.ts</span>.
+      </div>
+    );
+  }
+
   function run(fn: () => Promise<unknown>) {
     startTransition(async () => {
       const res = (await fn()) as { error: string | null };

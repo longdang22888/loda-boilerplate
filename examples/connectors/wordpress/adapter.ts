@@ -4,7 +4,7 @@ import type {
   ConnectionTestResult,
   ConnectorAdapter,
   ConnectorResource,
-} from "../types";
+} from "@/connectors/types";
 import { wordpressManifest } from "./manifest";
 import {
   createWordPressClient,

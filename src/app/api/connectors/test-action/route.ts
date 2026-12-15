@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAdapter, getAuthorizedConnectorClient } from "@/connectors/registry";
+import { appConfig } from "@/config/app";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 /**
@@ -9,6 +10,9 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
  * Route này không còn biết gì về provider cụ thể.
  */
 export async function POST(request: Request) {
+  if (!appConfig.features.connectors) {
+    return NextResponse.json({ error: "Module connectors đang tắt" }, { status: 404 });
+  }
   const supabase = await createClient();
   const {
     data: { user },
