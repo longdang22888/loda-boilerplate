@@ -2,12 +2,23 @@ import { z } from "zod";
 
 /**
  * Chuẩn ConnectorAdapter — mọi connector triển khai theo đúng interface này.
- * Tool AI gắn cờ `access: read | write` khi bổ sung tools (Chặng 3).
+ * Thêm provider mới: tạo `src/connectors/<id>/{manifest,adapter}.ts` +
+ * 1 dòng trong `registry.ts`. Không sửa UI hay API route lõi.
+ * Tool AI gắn cờ `access: read | write` khi bổ sung tools.
  */
 
-export type ConnectorProviderId = "gsc" | "ga4" | "wordpress" | "woocommerce";
+// Mở cho mọi SaaS — DB (0005) đã bỏ CHECK, validate ở tầng app (registry).
+export type ConnectorProviderId = string;
 export type ConnectorAuthType = "oauth2" | "credentials";
-export type ConnectorCategory = "Google" | "Website & Store";
+export type ConnectorCategory = string;
+
+export interface CredentialField {
+  name: string;
+  label: string;
+  type: "text" | "url" | "password";
+  placeholder?: string;
+  required?: boolean;
+}
 
 export interface ConnectorResource {
   id: string;
@@ -15,17 +26,22 @@ export interface ConnectorResource {
 }
 
 export interface ConnectorManifest {
-  id: ConnectorProviderId;
+  id: string;
   name: string;
   description: string;
-  category: ConnectorCategory;
+  category: string;
   authType: ConnectorAuthType;
-  /** Phase roadmap để UI gắn nhãn "Chặng 3" cho connector chưa active */
-  activeFrom: 2 | 3;
+  /** URL bắt đầu OAuth cho connector `oauth2` (VD: /api/connectors/google/connect). */
+  oauthConnectUrl?: string;
   scopes?: string[];
+  /** Field render form cho connector `credentials` (VD: site_url, username). */
+  credentialFields?: CredentialField[];
   /** Schema credentials cho connector kiểu credentials (WP/Woo) */
   credentialSchema?: z.ZodType;
 }
+
+/** Manifest thuần JSON — truyền từ Server Component xuống Client Component. */
+export type PublicConnectorManifest = Omit<ConnectorManifest, "credentialSchema">;
 
 /** Kết quả testConnection — chỉ lưu DB khi `ok: true`. */
 export interface ConnectionTestResult {
@@ -55,4 +71,9 @@ export interface ConnectorAdapter {
     credentials: ConnectorCredentials,
     resourceId: string
   ): unknown;
+  /** Lệnh test 1-click trên nút Test — mỗi adapter tự định nghĩa. */
+  runTestAction?(client: unknown): Promise<{
+    summary: string;
+    details?: unknown;
+  }>;
 }

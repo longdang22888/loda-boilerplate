@@ -2,17 +2,21 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { signOAuthState } from "@/lib/crypto";
 import { buildGoogleAuthUrl } from "@/lib/google-oauth";
-import { GSC_SCOPES } from "@/connectors/gsc/manifest";
+import { getAdapter, isSupportedProvider } from "@/connectors/registry";
 
-/** Bắt đầu OAuth Google cho connector GSC (Chặng 3: GA4 dùng chung flow này). */
+/** Bắt đầu OAuth Google cho mọi connector `oauth2` (tra cứu theo registry). */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const projectId = searchParams.get("projectId");
   const provider = searchParams.get("provider");
 
-  if (provider !== "gsc") {
+  if (!provider || !isSupportedProvider(provider)) {
+    return NextResponse.json({ error: "Provider không hỗ trợ" }, { status: 400 });
+  }
+  const adapter = getAdapter(provider);
+  if (adapter.manifest.authType !== "oauth2" || !adapter.manifest.scopes?.length) {
     return NextResponse.json(
-      { error: "Provider chưa hỗ trợ — Chặng 3 sẽ thêm GA4" },
+      { error: "Connector này không dùng OAuth" },
       { status: 400 }
     );
   }
@@ -40,11 +44,11 @@ export async function GET(request: Request) {
   const state = signOAuthState({
     userId: user.id,
     projectId,
-    provider: "gsc",
+    provider,
     nonce,
   });
 
   return NextResponse.redirect(
-    buildGoogleAuthUrl({ scopes: GSC_SCOPES, state })
+    buildGoogleAuthUrl({ scopes: adapter.manifest.scopes, state })
   );
 }

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { listConnectorManifests } from "@/connectors/registry";
 import { ProjectNav } from "@/components/projects/project-nav";
 import {
   ConnectorsBoard,
@@ -46,6 +47,7 @@ export default async function ConnectorsPage({
       <ProjectNav projectId={projectId} />
       <ConnectorsBoard
         projectId={projectId}
+        manifests={listConnectorManifests()}
         accounts={(accounts ?? []) as unknown as ConnectorAccount[]}
         connections={(connections ?? []) as unknown as ConnectorConnection[]}
       />

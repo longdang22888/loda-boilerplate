@@ -7,8 +7,7 @@ import { requireProjectOwner } from "@/lib/authz";
 import { assertPublicSiteUrl } from "@/lib/ssrf";
 import { assertConnectionLimit } from "@/lib/billing/entitlements";
 import { encryptJson } from "@/lib/crypto";
-import { isSupportedProvider } from "@/connectors/registry";
-import { wordpressAdapter } from "@/connectors/wordpress/adapter";
+import { getAdapter, isSupportedProvider } from "@/connectors/registry";
 
 export type ActionResult = {
   error: string | null;
@@ -25,28 +24,36 @@ async function requireUser() {
 }
 
 /**
- * Nối WordPress (credentials): validate Zod → testConnection → mã hóa lưu
- * provider_accounts → gắn site vào project_connections.
+ * Nối connector kiểu credentials (WordPress, WooCommerce…): đọc field theo
+ * `manifest.credentialFields` → testConnection → mã hóa lưu
+ * provider_accounts → gắn resource đầu tiên vào project_connections.
  * Chỉ lưu DB khi testConnection trả `ok: true`.
  */
-export async function connectWordPressAction(
+export async function connectCredentialsAction(
   formData: FormData
 ): Promise<ActionResult> {
   try {
     const { user } = await requireUser();
+    const provider = String(formData.get("provider") ?? "");
     const projectId = String(formData.get("projectId") ?? "");
+    if (!provider || !isSupportedProvider(provider)) {
+      return { error: "Provider không hỗ trợ", data: null };
+    }
     if (!projectId) return { error: "Thiếu projectId", data: null };
+    const adapter = getAdapter(provider);
+    if (adapter.manifest.authType !== "credentials") {
+      return { error: "Connector này dùng OAuth, không dùng form", data: null };
+    }
 
-    const raw = {
-      site_url: String(formData.get("site_url") ?? ""),
-      username: String(formData.get("username") ?? ""),
-      application_password: String(formData.get("application_password") ?? ""),
-    };
+    const raw: Record<string, string> = {};
+    for (const field of adapter.manifest.credentialFields ?? []) {
+      raw[field.name] = String(formData.get(field.name) ?? "");
+    }
 
-    const admin0 = createAdminClient();
+    const admin = createAdminClient();
     try {
-      await requireProjectOwner(admin0, user.id, projectId);
-      await assertConnectionLimit(admin0, user.id, projectId);
+      await requireProjectOwner(admin, user.id, projectId);
+      await assertConnectionLimit(admin, user.id, projectId);
     } catch (err) {
       return {
         error: err instanceof Error ? err.message : "Không gắn thêm được",
@@ -56,21 +63,18 @@ export async function connectWordPressAction(
 
     // 1. Validate + test connection TRƯỚC khi lưu.
     // testConnection tự chặn SSRF (assertPublicSiteUrl).
-    const test = await wordpressAdapter.testConnection(raw);
+    const test = await adapter.testConnection(raw);
     if (!test.ok) return { error: test.error ?? "Kết nối thất bại", data: null };
 
-    const siteUrl = raw.site_url.replace(/\/+$/, "");
-
     // 2. Mã hóa AES-256-GCM + upsert provider_accounts.
-    const admin = createAdminClient();
     const { data: account, error: upsertError } = await admin
       .from("provider_accounts")
       .upsert(
         {
           user_id: user.id,
-          provider: "wordpress",
-          account_label: siteUrl,
-          encrypted_credentials: encryptJson(raw as Record<string, unknown>),
+          provider,
+          account_label: test.label ?? provider,
+          encrypted_credentials: encryptJson(raw),
           status: "connected",
           last_error: null,
         },
@@ -85,16 +89,27 @@ export async function connectWordPressAction(
       };
     }
 
-    // 3. Gắn site vào project (mô hình 2 lớp).
+    // 3. Gắn resource đầu tiên vào project (mô hình 2 lớp).
+    const resources = await adapter.listResources(raw);
+    const first = resources[0];
+    if (!first) return { error: "Không tìm thấy resource", data: null };
+    try {
+      if (/^https?:\/\//i.test(first.id)) await assertPublicSiteUrl(first.id);
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : "Resource không an toàn",
+        data: null,
+      };
+    }
     const { error: attachError } = await admin
       .from("project_connections")
       .upsert(
         {
           project_id: projectId,
           provider_account_id: account.id,
-          provider: "wordpress",
-          resource_id: siteUrl,
-          resource_name: siteUrl,
+          provider,
+          resource_id: first.id,
+          resource_name: first.name,
           is_enabled: true,
         },
         { onConflict: "project_id,provider,resource_id" }
@@ -144,16 +159,14 @@ export async function attachResourceAction(
     if (!isSupportedProvider(account.provider)) {
       return { error: "Provider không hỗ trợ", data: null };
     }
-    // Chặn SSRF qua resourceId WordPress tự nhập.
-    if (account.provider === "wordpress") {
-      try {
-        await assertPublicSiteUrl(resourceId);
-      } catch (err) {
-        return {
-          error: err instanceof Error ? err.message : "resourceId không an toàn",
-          data: null,
-        };
-      }
+    // Chặn SSRF qua resourceId dạng URL tự nhập (mọi provider).
+    try {
+      if (/^https?:\/\//i.test(resourceId)) await assertPublicSiteUrl(resourceId);
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : "resourceId không an toàn",
+        data: null,
+      };
     }
 
     const { error } = await admin

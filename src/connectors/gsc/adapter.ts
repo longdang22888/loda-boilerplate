@@ -54,6 +54,20 @@ export const gscAdapter: ConnectorAdapter = {
   createClient(credentials, resourceId): GscConnectorClient {
     return createGscClient(credentials, resourceId);
   },
+
+  /** Test 1-click: đọc top 5 từ khóa 28 ngày (tool read — tự động). */
+  async runTestAction(client) {
+    const gsc = client as GscConnectorClient;
+    const { rows } = await gsc.getTopQueries({ days: 28, rowLimit: 5 });
+    return {
+      summary: `GSC: ${rows.length} từ khóa top 28 ngày`,
+      details: rows.map((r) => ({
+        query: r.keys?.[0] ?? "",
+        clicks: r.clicks,
+        impressions: r.impressions,
+      })),
+    };
+  },
 };
 
 export { GSC_SCOPES };

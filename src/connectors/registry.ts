@@ -5,30 +5,36 @@ import type {
   ConnectorAdapter,
   ConnectorCredentials,
   ConnectorProviderId,
+  PublicConnectorManifest,
 } from "./types";
 import { gscAdapter } from "./gsc/adapter";
 import { wordpressAdapter } from "./wordpress/adapter";
 
 /**
- * Danh sách connector đã đăng ký — connector mới phải thêm vào đây.
- * ga4 & woocommerce đến ở Chặng 3.
+ * Danh sách connector đã đăng ký — thêm provider mới (ga4, woocommerce,
+ * slack, notion…) chỉ cần thêm 1 dòng ở đây, không sửa UI/API lõi.
  */
-export const connectors: Partial<
-  Record<ConnectorProviderId, ConnectorAdapter>
-> = {
+export const connectors: Record<string, ConnectorAdapter> = {
   gsc: gscAdapter,
   wordpress: wordpressAdapter,
 };
 
-export function getAdapter(provider: ConnectorProviderId): ConnectorAdapter {
+/** Manifest public (thuần JSON) cho UI schema-driven. */
+export function listConnectorManifests(): PublicConnectorManifest[] {
+  return Object.values(connectors).map((adapter) => {
+    const { credentialSchema, ...pub } = adapter.manifest;
+    void credentialSchema;
+    return pub;
+  });
+}
+
+export function getAdapter(provider: string): ConnectorAdapter {
   const adapter = connectors[provider];
   if (!adapter) throw new Error(`Connector chưa hỗ trợ: ${provider}`);
   return adapter;
 }
 
-export function isSupportedProvider(
-  provider: string
-): provider is ConnectorProviderId {
+export function isSupportedProvider(provider: string): boolean {
   return provider in connectors;
 }
 

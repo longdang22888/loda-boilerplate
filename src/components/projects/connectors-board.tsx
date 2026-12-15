@@ -5,9 +5,10 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import type { PublicConnectorManifest } from "@/connectors/types";
 import {
   attachResourceAction,
-  connectWordPressAction,
+  connectCredentialsAction,
   disconnectConnectionAction,
   toggleConnectionAction,
 } from "@/app/actions/connectors";
@@ -33,73 +34,96 @@ export type ConnectorConnection = {
 
 type Modal =
   | { kind: "none" }
-  | { kind: "wp-form" }
-  | { kind: "gsc-accounts"; accountIds: string[] }
-  | { kind: "gsc-resources"; accountId: string; loading: boolean; resources: Array<{ id: string; name: string }>; error: string | null };
+  | { kind: "credentials"; manifest: PublicConnectorManifest }
+  | {
+      kind: "oauth-accounts";
+      manifest: PublicConnectorManifest;
+      accountIds: string[];
+    }
+  | {
+      kind: "oauth-resources";
+      manifest: PublicConnectorManifest;
+      accountId: string;
+      loading: boolean;
+      resources: Array<{ id: string; name: string }>;
+      error: string | null;
+    };
 
-const CARDS = [
-  { id: "gsc", name: "Google Search Console", category: "Google" as const, active: true },
-  { id: "wordpress", name: "WordPress", category: "Website & Store" as const, active: true },
-  { id: "ga4", name: "Google Analytics 4", category: "Google" as const, active: false },
-  { id: "woocommerce", name: "WooCommerce", category: "Website & Store" as const, active: false },
-];
-
+/**
+ * Board render hoàn toàn từ `manifests` (registry) — thêm provider mới
+ * không sửa file này. Hai luồng modal tổng quát theo `authType`:
+ * credentials → form động; oauth2 → chọn account cũ hoặc OAuth mới.
+ */
 export function ConnectorsBoard({
   projectId,
+  manifests,
   accounts,
   connections,
 }: {
   projectId: string;
+  manifests: PublicConnectorManifest[];
   accounts: ConnectorAccount[];
   connections: ConnectorConnection[];
 }) {
-  const [filter, setFilter] = useState<"all" | "Google" | "Website & Store">("all");
+  const categories = Array.from(new Set(manifests.map((m) => m.category)));
+  const [filter, setFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<Modal>({ kind: "none" });
   const [testResult, setTestResult] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const gscAccounts = accounts.filter((a) => a.provider === "gsc");
-
-  const visibleCards = CARDS.filter(
-    (c) =>
-      (filter === "all" || c.category === filter) &&
-      c.name.toLowerCase().includes(search.toLowerCase())
+  const visible = manifests.filter(
+    (m) =>
+      (filter === "all" || m.category === filter) &&
+      `${m.name} ${m.description}`.toLowerCase().includes(search.toLowerCase())
   );
 
   function connectionsOf(provider: string) {
     return connections.filter((c) => c.provider === provider);
   }
 
-  function openGscConnect() {
+  function openConnect(manifest: PublicConnectorManifest) {
     setFormError(null);
-    // Mô hình 2 lớp: nếu đã có tài khoản Google từ trước → chọn luôn, không OAuth lại.
-    if (gscAccounts.length > 0) {
-      setModal({ kind: "gsc-accounts", accountIds: gscAccounts.map((a) => a.id) });
+    if (manifest.authType === "credentials") {
+      setModal({ kind: "credentials", manifest });
+      return;
+    }
+    // oauth2: có account cũ thì chọn luôn, chưa có thì OAuth mới.
+    const ids = accounts.filter((a) => a.provider === manifest.id).map((a) => a.id);
+    if (ids.length > 0) {
+      setModal({ kind: "oauth-accounts", manifest, accountIds: ids });
+    } else if (manifest.oauthConnectUrl) {
+      // API route trả redirect 302 sang Google — cần full navigation.
+      window.location.assign(
+        `${manifest.oauthConnectUrl}?projectId=${projectId}&provider=${manifest.id}`
+      );
     } else {
-      window.location.href = `/api/connectors/google/connect?projectId=${projectId}&provider=gsc`;
+      setFormError("Connector chưa cấu hình OAuth");
     }
   }
 
-  async function loadResources(accountId: string) {
-    setModal({ kind: "gsc-resources", accountId, loading: true, resources: [], error: null });
+  async function loadResources(manifest: PublicConnectorManifest, accountId: string) {
+    setModal({ kind: "oauth-resources", manifest, accountId, loading: true, resources: [], error: null });
     try {
-      const res = await fetch(`/api/connectors/gsc/resources?accountId=${accountId}`);
+      const res = await fetch(
+        `/api/connectors/${manifest.id}/resources?accountId=${accountId}`
+      );
       const data = await res.json();
       if (!res.ok) {
-        setModal({ kind: "gsc-resources", accountId, loading: false, resources: [], error: data.error ?? "Lỗi tải danh sách site" });
+        setModal({ kind: "oauth-resources", manifest, accountId, loading: false, resources: [], error: data.error ?? "Lỗi tải danh sách" });
         return;
       }
       setModal({
-        kind: "gsc-resources",
+        kind: "oauth-resources",
+        manifest,
         accountId,
         loading: false,
         resources: data.resources ?? [],
         error: null,
       });
     } catch {
-      setModal({ kind: "gsc-resources", accountId, loading: false, resources: [], error: "Lỗi mạng" });
+      setModal({ kind: "oauth-resources", manifest, accountId, loading: false, resources: [], error: "Lỗi mạng" });
     }
   }
 
@@ -133,7 +157,7 @@ export function ConnectorsBoard({
     <div>
       {/* Thanh lọc + tìm kiếm */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {(["all", "Google", "Website & Store"] as const).map((f) => (
+        {(["all", ...categories] as const).map((f) => (
           <Button
             key={f}
             size="sm"
@@ -158,112 +182,105 @@ export function ConnectorsBoard({
 
       {/* Card grid */}
       <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {visibleCards.map((card) => {
-          const conns = connectionsOf(card.id);
+        {visible.map((manifest) => {
+          const conns = connectionsOf(manifest.id);
           const account = conns[0]?.provider_accounts;
           const expired = account?.status === "expired";
           const connected = conns.length > 0;
+          const providerAccounts = accounts.filter((a) => a.provider === manifest.id);
           return (
-            <li key={card.id} className="rounded-md border border-border bg-card p-4">
+            <li key={manifest.id} className="rounded-md border border-border bg-card p-4">
               <div className="flex items-center justify-between">
-                <div className="font-medium">{card.name}</div>
-                <Badge variant={card.active ? (expired ? "destructive" : "accent") : "default"}>
-                  {card.active
-                    ? expired
-                      ? "Cần kết nối lại"
-                      : connected
-                        ? "Đã kết nối"
-                        : "Chưa kết nối"
-                    : "Chặng 3"}
+                <div className="font-medium">{manifest.name}</div>
+                <Badge variant={expired ? "destructive" : connected ? "accent" : "default"}>
+                  {expired
+                    ? "Cần kết nối lại"
+                    : connected
+                      ? "Đã kết nối"
+                      : "Chưa kết nối"}
                 </Badge>
               </div>
-              <div className="text-xs text-muted-foreground">{card.category}</div>
+              <div className="text-xs text-muted-foreground">{manifest.description}</div>
+              <div className="text-xs text-muted-foreground">{manifest.category}</div>
 
-              {!card.active ? (
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Sẽ mở ở Chặng 3 (GA4 dùng lại Google OAuth, Woo dùng form credentials).
-                </p>
-              ) : (
-                <div className="mt-3">
-                  {connected && (
-                    <ul className="mb-2 flex flex-col gap-1">
-                      {conns.map((c) => (
-                        <li key={c.id} className="rounded border border-border p-2 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate">{c.resource_name}</span>
-                            <span className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                title={c.is_enabled ? "Đang bật" : "Đang tắt"}
-                                onClick={() => run(() => toggleConnectionAction(c.id, projectId, !c.is_enabled))}
-                                className={`h-4 w-8 rounded-full ${c.is_enabled ? "bg-green-600" : "bg-muted-foreground/40"}`}
-                              >
-                                <span className={`block h-3 w-3 translate-x-0.5 rounded-full bg-white transition ${c.is_enabled ? "translate-x-4" : ""}`} />
-                              </button>
-                              <Button size="sm" variant="ghost" disabled={pending || !c.is_enabled} onClick={() => test(c.id)}>
-                                Test
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={pending}
-                                onClick={() => run(() => disconnectConnectionAction(c.id, projectId))}
-                              >
-                                Gỡ
-                              </Button>
-                            </span>
-                          </div>
-                          <div className="text-muted-foreground">tài khoản: {c.provider_accounts?.account_label ?? "?"}</div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {card.id === "gsc" && (
-                    <div className="flex items-center gap-2">
-                      <Button size="sm" onClick={openGscConnect} disabled={pending}>
-                        Kết nối GSC
-                      </Button>
-                      {gscAccounts.length > 0 && (
-                        <Link
-                          href={`/api/connectors/google/connect?projectId=${projectId}&provider=gsc`}
-                          className="text-xs underline"
-                        >
-                          + Thêm tài khoản Google khác
-                        </Link>
-                      )}
-                    </div>
-                  )}
-                  {card.id === "wordpress" && (
-                    <Button size="sm" onClick={() => { setFormError(null); setModal({ kind: "wp-form" }); }} disabled={pending}>
-                      Kết nối WordPress
-                    </Button>
-                  )}
+              <div className="mt-3">
+                {connected && (
+                  <ul className="mb-2 flex flex-col gap-1">
+                    {conns.map((c) => (
+                      <li key={c.id} className="rounded border border-border p-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate">{c.resource_name}</span>
+                          <span className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              title={c.is_enabled ? "Đang bật" : "Đang tắt"}
+                              onClick={() => run(() => toggleConnectionAction(c.id, projectId, !c.is_enabled))}
+                              className={`h-4 w-8 rounded-full ${c.is_enabled ? "bg-green-600" : "bg-muted-foreground/40"}`}
+                            >
+                              <span className={`block h-3 w-3 translate-x-0.5 rounded-full bg-white transition ${c.is_enabled ? "translate-x-4" : ""}`} />
+                            </button>
+                            <Button size="sm" variant="ghost" disabled={pending || !c.is_enabled} onClick={() => test(c.id)}>
+                              Test
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={pending}
+                              onClick={() => run(() => disconnectConnectionAction(c.id, projectId))}
+                            >
+                              Gỡ
+                            </Button>
+                          </span>
+                        </div>
+                        <div className="text-muted-foreground">tài khoản: {c.provider_accounts?.account_label ?? "?"}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex items-center gap-2">
+                  <Button size="sm" onClick={() => openConnect(manifest)} disabled={pending}>
+                    Kết nối {manifest.name}
+                  </Button>
+                  {manifest.authType === "oauth2" &&
+                    providerAccounts.length > 0 &&
+                    manifest.oauthConnectUrl && (
+                      <Link
+                        href={`${manifest.oauthConnectUrl}?projectId=${projectId}&provider=${manifest.id}`}
+                        className="text-xs underline"
+                      >
+                        + Thêm tài khoản khác
+                      </Link>
+                    )}
                 </div>
-              )}
+              </div>
             </li>
           );
         })}
       </ul>
 
-      {/* Modals */}
-      {modal.kind === "wp-form" && (
+      {/* Modal: form credentials động */}
+      {modal.kind === "credentials" && (
         <form
           className="mt-4 space-y-2 rounded-md border border-border bg-card p-4"
           onSubmit={(e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
+            fd.set("provider", modal.manifest.id);
             fd.set("projectId", projectId);
-            run(() => connectWordPressAction(fd));
+            run(() => connectCredentialsAction(fd));
           }}
         >
-          <div className="font-medium">Kết nối WordPress</div>
-          <p className="text-xs text-muted-foreground">
-            Tạo Application Password: WordPress → Users → Profile → Application
-            Passwords (30 giây).
-          </p>
-          <Input name="site_url" placeholder="https://mysite.vn" required />
-          <Input name="username" placeholder="username" required />
-          <Input name="application_password" placeholder="xxxx xxxx xxxx xxxx" required />
+          <div className="font-medium">Kết nối {modal.manifest.name}</div>
+          <p className="text-xs text-muted-foreground">{modal.manifest.description}</p>
+          {(modal.manifest.credentialFields ?? []).map((f) => (
+            <Input
+              key={f.name}
+              name={f.name}
+              type={f.type === "password" ? "password" : f.type === "url" ? "url" : "text"}
+              placeholder={f.placeholder ?? f.label}
+              required={f.required ?? true}
+            />
+          ))}
           <div className="flex gap-2">
             <Button size="sm" type="submit" disabled={pending}>
               {pending ? "Đang kiểm tra & lưu…" : "Kiểm tra & Lưu"}
@@ -275,9 +292,10 @@ export function ConnectorsBoard({
         </form>
       )}
 
-      {modal.kind === "gsc-accounts" && (
+      {/* Modal: chọn account OAuth có sẵn */}
+      {modal.kind === "oauth-accounts" && (
         <div className="mt-4 rounded-md border border-border bg-card p-4">
-          <div className="font-medium">Chọn tài khoản Google</div>
+          <div className="font-medium">Chọn tài khoản {modal.manifest.name}</div>
           <div className="mt-2 flex flex-col gap-1">
             {modal.accountIds.map((id) => {
               const a = accounts.find((x) => x.id === id);
@@ -286,25 +304,28 @@ export function ConnectorsBoard({
                   key={id}
                   type="button"
                   className="rounded border border-border px-2 py-1.5 text-left text-sm hover:bg-muted"
-                  onClick={() => loadResources(id)}
+                  onClick={() => loadResources(modal.manifest, id)}
                 >
                   {a?.account_label ?? id}
                 </button>
               );
             })}
-            <Link
-              href={`/api/connectors/google/connect?projectId=${projectId}&provider=gsc`}
-              className="text-xs underline"
-            >
-              + Thêm tài khoản Google khác
-            </Link>
+            {modal.manifest.oauthConnectUrl && (
+              <Link
+                href={`${modal.manifest.oauthConnectUrl}?projectId=${projectId}&provider=${modal.manifest.id}`}
+                className="text-xs underline"
+              >
+                + Thêm tài khoản khác
+              </Link>
+            )}
           </div>
         </div>
       )}
 
-      {modal.kind === "gsc-resources" && (
+      {/* Modal: chọn resource để gắn vào project */}
+      {modal.kind === "oauth-resources" && (
         <div className="mt-4 rounded-md border border-border bg-card p-4">
-          <div className="font-medium">Chọn site để gắn vào project</div>
+          <div className="font-medium">Chọn resource để gắn vào project</div>
           {modal.loading && <p className="mt-2 text-xs text-muted-foreground">Đang tải…</p>}
           {modal.error && <p className="mt-2 text-xs text-destructive">{modal.error}</p>}
           <ul className="mt-2 flex flex-col gap-1">

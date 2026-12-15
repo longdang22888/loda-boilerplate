@@ -69,4 +69,17 @@ export const wordpressAdapter: ConnectorAdapter = {
   createClient(credentials, resourceId): WordPressConnectorClient {
     return createWordPressClient(credentials, resourceId);
   },
+
+  /** Test 1-click: tạo 1 bài NHÁP (tool write — luôn status draft). */
+  async runTestAction(client) {
+    const wp = client as WordPressConnectorClient;
+    const draft = await wp.createDraftPost({
+      title: `Test connector — ${new Date().toISOString()}`,
+      content: "Bài nháp kiểm tra connector boilerplate (tool write luôn tạo draft).",
+    });
+    return {
+      summary: `WordPress: đã tạo bài nháp #${draft.id} (status: ${draft.status})`,
+      details: { link: draft.link },
+    };
+  },
 };

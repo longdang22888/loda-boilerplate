@@ -12,6 +12,6 @@ export const gscManifest: ConnectorManifest = {
   description: "Dữ liệu từ khóa & trang Google Search của project",
   category: "Google",
   authType: "oauth2",
-  activeFrom: 2,
+  oauthConnectUrl: "/api/connectors/google/connect",
   scopes: GSC_SCOPES,
 };

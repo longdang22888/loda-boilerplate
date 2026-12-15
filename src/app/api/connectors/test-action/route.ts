@@ -1,15 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import {
-  getAuthorizedConnectorClient,
-} from "@/connectors/registry";
-import type { GscConnectorClient } from "@/connectors/gsc/client";
-import type { WordPressConnectorClient } from "@/connectors/wordpress/client";
+import { getAdapter, getAuthorizedConnectorClient } from "@/connectors/registry";
 
 /**
- * Chạy thử 1 lệnh thật qua connector đã gắn vào project (nút Test 1-click).
- * GSC: đọc top 5 từ khóa 28 ngày (tool read — tự động).
- * WordPress: tạo 1 bài NHÁP (tool write — luôn status draft).
+ * Chạy thử 1-click qua `adapter.runTestAction` — mỗi connector tự định nghĩa
+ * hành vi test (GSC đọc top keywords, WordPress tạo bài nháp…).
+ * Route này không còn biết gì về provider cụ thể.
  */
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -35,39 +31,15 @@ export async function POST(request: Request) {
       body.connectionId,
       user.id
     );
-
-    if (provider === "gsc") {
-      const gsc = client as GscConnectorClient;
-      const { rows } = await gsc.getTopQueries({ days: 28, rowLimit: 5 });
-      return NextResponse.json({
-        ok: true,
-        summary: `GSC: ${rows.length} từ khóa top 28 ngày`,
-        rows: rows.map((r) => ({
-          query: r.keys?.[0] ?? "",
-          clicks: r.clicks,
-          impressions: r.impressions,
-        })),
-      });
+    const adapter = getAdapter(provider);
+    if (!adapter.runTestAction) {
+      return NextResponse.json(
+        { error: "Connector chưa hỗ trợ chạy thử" },
+        { status: 400 }
+      );
     }
-
-    if (provider === "wordpress") {
-      const wp = client as WordPressConnectorClient;
-      const draft = await wp.createDraftPost({
-        title: `Test connector — ${new Date().toISOString()}`,
-        content:
-          "Bài nháp kiểm tra connector loda-boilerplate (tool write luôn tạo draft).",
-      });
-      return NextResponse.json({
-        ok: true,
-        summary: `WordPress: đã tạo bài nháp #${draft.id} (status: ${draft.status})`,
-        link: draft.link,
-      });
-    }
-
-    return NextResponse.json(
-      { error: "Provider chưa hỗ trợ test" },
-      { status: 400 }
-    );
+    const result = await adapter.runTestAction(client);
+    return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Lỗi không rõ" },
