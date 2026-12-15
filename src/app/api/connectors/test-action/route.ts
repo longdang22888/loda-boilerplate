@@ -32,7 +32,8 @@ export async function POST(request: Request) {
   try {
     const { provider, client } = await getAuthorizedConnectorClient(
       body.projectId,
-      body.connectionId
+      body.connectionId,
+      user.id
     );
 
     if (provider === "gsc") {

@@ -33,7 +33,7 @@ export async function GET(
   }
 
   try {
-    const { credentials } = await getFreshAccountCredentials(accountId);
+    const { credentials } = await getFreshAccountCredentials(accountId, user.id);
     const adapter = getAdapter(account.provider);
     const resources = await adapter.listResources(credentials);
     return NextResponse.json({ resources });

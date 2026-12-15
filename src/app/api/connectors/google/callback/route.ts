@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 
   const fail = (reason: string) =>
     NextResponse.redirect(
-      new URL(`/projects/connectors?error=${encodeURIComponent(reason)}`, origin)
+      new URL(`/projects?error=${encodeURIComponent(reason)}`, origin)
     );
 
   if (!code || !state) return fail("Thiếu code hoặc state");

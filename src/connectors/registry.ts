@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptJson, encryptJson } from "@/lib/crypto";
+import { assertPublicSiteUrl } from "@/lib/ssrf";
 import type {
   ConnectorAdapter,
   ConnectorCredentials,
@@ -38,7 +39,8 @@ export function isSupportedProvider(
  */
 export async function getAuthorizedConnectorClient(
   projectId: string,
-  connectionId: string
+  connectionId: string,
+  userId: string
 ): Promise<{
   provider: ConnectorProviderId;
   accountId: string;
@@ -46,12 +48,22 @@ export async function getAuthorizedConnectorClient(
   credentials: ConnectorCredentials;
   client: unknown;
 }> {
+  if (!userId) throw new Error("Thiếu userId");
   const admin = createAdminClient();
+
+  // Enforce ownership trước khi dùng admin client (chặn IDOR).
+  const { data: project } = await admin
+    .from("projects")
+    .select("id")
+    .eq("id", projectId)
+    .eq("user_id", userId)
+    .single();
+  if (!project) throw new Error("Không có quyền với project này");
 
   const { data: connection, error } = await admin
     .from("project_connections")
     .select(
-      "id, provider, resource_id, is_enabled, provider_accounts(id, encrypted_credentials, status)"
+      "id, provider, resource_id, is_enabled, provider_accounts(id, user_id, encrypted_credentials, status)"
     )
     .eq("id", connectionId)
     .eq("project_id", projectId)
@@ -66,9 +78,18 @@ export async function getAuthorizedConnectorClient(
   const adapter = getAdapter(provider);
   const account = connection.provider_accounts as unknown as {
     id: string;
+    user_id: string;
     encrypted_credentials: string;
     status: string;
   };
+  if (account.user_id !== userId) {
+    throw new Error("Không có quyền với connector account này");
+  }
+
+  // Chặn SSRF: resource WordPress phải là URL công khai.
+  if (provider === "wordpress") {
+    await assertPublicSiteUrl(connection.resource_id);
+  }
 
   let credentials = decryptJson<ConnectorCredentials>(
     account.encrypted_credentials
@@ -112,13 +133,16 @@ export async function getAuthorizedConnectorClient(
  * Tự refresh + persist nếu cần; throw khi token expired.
  */
 export async function getFreshAccountCredentials(
-  accountId: string
+  accountId: string,
+  userId: string
 ): Promise<{ provider: ConnectorProviderId; credentials: ConnectorCredentials }> {
+  if (!userId) throw new Error("Thiếu userId");
   const admin = createAdminClient();
   const { data: account, error } = await admin
     .from("provider_accounts")
-    .select("id, provider, encrypted_credentials")
+    .select("id, user_id, provider, encrypted_credentials")
     .eq("id", accountId)
+    .eq("user_id", userId)
     .single();
   if (error || !account) throw new Error("Không tìm thấy provider_account");
 

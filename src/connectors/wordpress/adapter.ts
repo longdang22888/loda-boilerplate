@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertPublicSiteUrl } from "@/lib/ssrf";
 import type {
   ConnectionTestResult,
   ConnectorAdapter,
@@ -27,8 +28,10 @@ export const wordpressAdapter: ConnectorAdapter = {
   async testConnection(raw): Promise<ConnectionTestResult> {
     try {
       const creds = wordpressCredentialSchema.parse(raw);
+      // Chặn SSRF: bắt buộc host công khai + https ở production.
+      const safeUrl = await assertPublicSiteUrl(creds.site_url);
       const res = await fetch(
-        `${creds.site_url}/wp-json/wp/v2/users/me`,
+        `${safeUrl}/wp-json/wp/v2/users/me`,
         {
           headers: {
             Authorization: `Basic ${Buffer.from(
@@ -44,7 +47,8 @@ export const wordpressAdapter: ConnectorAdapter = {
         };
       }
       const me = await res.json();
-      return { ok: true, label: creds.site_url, };
+      void me;
+      return { ok: true, label: safeUrl };
     } catch (err) {
       if (err instanceof z.ZodError) {
         return { ok: false, error: err.issues.map((i) => i.message).join("; ") };

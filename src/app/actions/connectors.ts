@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireProjectOwner } from "@/lib/authz";
+import { assertPublicSiteUrl } from "@/lib/ssrf";
 import { encryptJson } from "@/lib/crypto";
 import { isSupportedProvider } from "@/connectors/registry";
 import { wordpressAdapter } from "@/connectors/wordpress/adapter";
@@ -40,7 +42,15 @@ export async function connectWordPressAction(
       application_password: String(formData.get("application_password") ?? ""),
     };
 
+    const admin0 = createAdminClient();
+    try {
+      await requireProjectOwner(admin0, user.id, projectId);
+    } catch {
+      return { error: "Không có quyền với project này", data: null };
+    }
+
     // 1. Validate + test connection TRƯỚC khi lưu.
+    // testConnection tự chặn SSRF (assertPublicSiteUrl).
     const test = await wordpressAdapter.testConnection(raw);
     if (!test.ok) return { error: test.error ?? "Kết nối thất bại", data: null };
 
@@ -110,6 +120,11 @@ export async function attachResourceAction(
     }
 
     const admin = createAdminClient();
+    try {
+      await requireProjectOwner(admin, user.id, projectId);
+    } catch {
+      return { error: "Không có quyền với project này", data: null };
+    }
     const { data: account } = await admin
       .from("provider_accounts")
       .select("id, user_id, provider")
@@ -119,6 +134,17 @@ export async function attachResourceAction(
     if (!account) return { error: "Không có quyền với account này", data: null };
     if (!isSupportedProvider(account.provider)) {
       return { error: "Provider không hỗ trợ", data: null };
+    }
+    // Chặn SSRF qua resourceId WordPress tự nhập.
+    if (account.provider === "wordpress") {
+      try {
+        await assertPublicSiteUrl(resourceId);
+      } catch (err) {
+        return {
+          error: err instanceof Error ? err.message : "resourceId không an toàn",
+          data: null,
+        };
+      }
     }
 
     const { error } = await admin
@@ -153,8 +179,13 @@ export async function toggleConnectionAction(
   enabled: boolean
 ): Promise<ActionResult> {
   try {
-    await requireUser();
+    const { user } = await requireUser();
     const admin = createAdminClient();
+    try {
+      await requireProjectOwner(admin, user.id, projectId);
+    } catch {
+      return { error: "Không có quyền với project này", data: null };
+    }
     const { error } = await admin
       .from("project_connections")
       .update({ is_enabled: enabled })
@@ -178,8 +209,13 @@ export async function disconnectConnectionAction(
   projectId: string
 ): Promise<ActionResult> {
   try {
-    await requireUser();
+    const { user } = await requireUser();
     const admin = createAdminClient();
+    try {
+      await requireProjectOwner(admin, user.id, projectId);
+    } catch {
+      return { error: "Không có quyền với project này", data: null };
+    }
     const { error } = await admin
       .from("project_connections")
       .delete()
