@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { appConfig } from "@/config/app";
+import { isAdminEmail } from "@/lib/admin-auth";
 import { ProjectSwitcher } from "@/components/projects/project-switcher";
 import { SignOutButton } from "@/components/projects/sign-out-button";
 
@@ -53,6 +54,14 @@ export default async function DashboardLayout({
               className="rounded px-2 py-1.5 hover:bg-muted"
             >
               Billing
+            </Link>
+          )}
+          {isAdminEmail(user.email) && (
+            <Link
+              href="/admin"
+              className="rounded px-2 py-1.5 hover:bg-muted"
+            >
+              Admin
             </Link>
           )}
         </nav>

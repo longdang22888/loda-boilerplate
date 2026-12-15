@@ -13,6 +13,9 @@ export const appConfig = {
   description:
     "Boilerplate SaaS: Auth Google, Project + Connectors, Billing VietQR, deploy tự chủ.",
   lang: "vi",
+  /** Đơn vị vận hành + email hỗ trợ — dùng chung cho trang pháp lý và Footer. */
+  legalEntity: "Loda",
+  supportEmail: "support@yourdomain.com",
   features: {
     connectors: true,
     aiChat: true,
