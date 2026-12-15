@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAdapter, getAuthorizedConnectorClient } from "@/connectors/registry";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 /**
  * Chạy thử 1-click qua `adapter.runTestAction` — mỗi connector tự định nghĩa
@@ -13,6 +14,13 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+
+  // Nút Test chạy API thật của đối tác: 20 req / 5 phút / user.
+  const rl = checkRateLimit(`connectors-test:${user.id}`, {
+    limit: 20,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (!rl.ok) return rateLimitResponse(rl.resetAt);
 
   const body = (await request.json()) as {
     projectId?: string;

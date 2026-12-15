@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { PACKAGES, isPurchasablePackage } from "@/lib/billing/plans";
 import { buildOrderCode } from "@/lib/billing/order-code";
 import { getBillingGateway } from "@/lib/billing/gateway";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { logger } from "@/lib/logger";
 
 /**
  * Tạo đơn pending + trả link VietQR qua BillingGateway (`BILLING_PROVIDER`).
@@ -15,6 +17,16 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+
+  // Chống spam tạo đơn pending: 10 req / 10 phút / user.
+  const rl = checkRateLimit(`billing-orders:${user.id}`, {
+    limit: 10,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (!rl.ok) {
+    logger.warn("billing.orders.rate_limited", { userId: user.id });
+    return rateLimitResponse(rl.resetAt);
+  }
 
   let gateway;
   try {
@@ -65,6 +77,11 @@ export async function POST(request: Request) {
       const checkout = gateway.createCheckout({
         orderCode: data.order_code as string,
         amountVnd: data.amount_vnd as number,
+      });
+      logger.info("billing.orders.created", {
+        userId: user.id,
+        orderCode: data.order_code,
+        packageId: pkg.id,
       });
       return NextResponse.json({
         order_code: data.order_code,

@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logger } from "@/lib/logger";
 import type { EmailTemplate } from "./templates";
 
 export type EmailKind = "receipt" | "renewal_3d" | "plan_expired";
@@ -68,7 +69,10 @@ export async function sendTransactionalEmail(args: {
         status: "skipped",
         error: "thiếu RESEND_API_KEY/EMAIL_FROM",
       });
-      console.warn("[email] skipped — thiếu RESEND_API_KEY/EMAIL_FROM");
+      logger.warn("email.skipped", {
+        kind: args.kind,
+        reason: "thiếu RESEND_API_KEY/EMAIL_FROM",
+      });
       return { ok: false, skipped: true, reason: "chưa cấu hình mail" };
     }
 

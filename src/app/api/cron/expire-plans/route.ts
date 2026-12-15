@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { captureError, logger } from "@/lib/logger";
 import { sendTransactionalEmail } from "@/lib/email/client";
 import {
   planExpiredEmail,
@@ -126,8 +127,13 @@ async function guarded(request: Request): Promise<NextResponse> {
     );
   }
   try {
-    return await runCron();
+    logger.info("billing.cron.start");
+    const res = await runCron();
+    const summary = (await res.json()) as Record<string, unknown>;
+    logger.info("billing.cron.done", summary);
+    return NextResponse.json(summary);
   } catch (err) {
+    captureError(err, { route: "cron/expire-plans" });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Cron thất bại" },
       { status: 500 }

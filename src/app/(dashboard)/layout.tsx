@@ -56,6 +56,12 @@ export default async function DashboardLayout({
               Billing
             </Link>
           )}
+          <Link
+            href="/settings"
+            className="rounded px-2 py-1.5 hover:bg-muted"
+          >
+            Settings
+          </Link>
           {isAdminEmail(user.email) && (
             <Link
               href="/admin"

@@ -34,6 +34,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/projects") ||
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/billing") ||
+    pathname.startsWith("/settings") ||
     pathname.startsWith("/admin");
 
   if (isProtected && !user) {

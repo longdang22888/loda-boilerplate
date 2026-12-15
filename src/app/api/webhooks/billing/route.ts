@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PACKAGES, isPurchasablePackage } from "@/lib/billing/plans";
 import { getBillingGateway } from "@/lib/billing/gateway";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitResponse,
+} from "@/lib/rate-limit";
+import { captureError, logger } from "@/lib/logger";
 import { sendTransactionalEmail } from "@/lib/email/client";
 import { paymentReceiptEmail } from "@/lib/email/templates";
 
@@ -12,6 +18,16 @@ import { paymentReceiptEmail } from "@/lib/email/templates";
  * không retry vô ích; 500 chỉ khi lỗi DB thật.
  */
 export async function POST(request: Request) {
+  // Chặn flood bất thường: 60 req / phút / IP (webhook thật thưa hơn nhiều).
+  const flood = checkRateLimit(`webhook-billing:${getClientIp(request)}`, {
+    limit: 60,
+    windowMs: 60 * 1000,
+  });
+  if (!flood.ok) {
+    logger.warn("billing.webhook.rate_limited", { ip: getClientIp(request) });
+    return rateLimitResponse(flood.resetAt);
+  }
+
   let gateway;
   try {
     gateway = getBillingGateway();
@@ -33,6 +49,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = gateway.parseWebhookBody(body);
   if (parsed.type === "ignore") {
+    logger.warn("billing.webhook.ignored", { reason: parsed.reason });
     return NextResponse.json({ ok: false, ignored: parsed.reason });
   }
 
@@ -69,8 +86,16 @@ export async function POST(request: Request) {
     p_payload: parsed.raw as unknown as Record<string, unknown>,
   });
   if (error) {
+    captureError(new Error(error.message), {
+      route: "webhooks/billing",
+      orderCode: parsed.orderCode,
+    });
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
+  logger.info("billing.webhook.applied", {
+    orderCode: parsed.orderCode,
+    userId: order.user_id,
+  });
   const applied = (data ?? {}) as {
     deduped?: boolean;
     plan?: string;
