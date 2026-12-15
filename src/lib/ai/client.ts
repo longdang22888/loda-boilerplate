@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { appConfig } from "@/config/app";
 import { spendCredits } from "@/lib/billing/entitlements";
 import { resolveAiKey } from "./resolve";
 import type { ChatMessage, ResolvedAiKey } from "./types";
@@ -37,6 +38,17 @@ type Usage = {
 
 function isGemini(resolved: ResolvedAiKey): boolean {
   return resolved.provider === "gemini";
+}
+
+/** Lỗi HTTP từ AI provider — phân biệt 4xx (không hoàn) và 5xx (hoàn). */
+export class ProviderHttpError extends Error {
+  constructor(
+    message: string,
+    public status: number
+  ) {
+    super(message);
+    this.name = "ProviderHttpError";
+  }
 }
 
 async function chargeBefore(
@@ -94,7 +106,7 @@ function openAiHeaders(resolved: ResolvedAiKey): Record<string, string> {
   if (resolved.provider === "openrouter") {
     headers["HTTP-Referer"] =
       process.env.NEXT_PUBLIC_APP_URL ?? "https://app.yourdomain.com";
-    headers["X-Title"] = "loda-boilerplate";
+    headers["X-Title"] = appConfig.name;
   }
   return headers;
 }
@@ -139,8 +151,7 @@ export async function generateText(args: GenerateTextArgs): Promise<{
         const msg =
           ((json as { error?: { message?: string } } | null)?.error?.message) ??
           `Gemini HTTP ${status}`;
-        await maybeRefund(args.userId, resolved, creditCost, reason, status >= 500);
-        throw new Error(msg);
+        throw new ProviderHttpError(msg, status);
       }
       const j = json as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
@@ -179,8 +190,7 @@ export async function generateText(args: GenerateTextArgs): Promise<{
       const msg =
         ((json as { error?: { message?: string } } | null)?.error?.message) ??
         `HTTP ${status}`;
-      await maybeRefund(args.userId, resolved, creditCost, reason, status >= 500);
-      throw new Error(msg);
+      throw new ProviderHttpError(msg, status);
     }
     const j = json as {
       choices?: Array<{ message?: { content?: string } }>;
@@ -200,8 +210,11 @@ export async function generateText(args: GenerateTextArgs): Promise<{
       },
     };
   } catch (err) {
-    // fetch throw = lỗi mạng → luôn đủ điều kiện hoàn tiền system.
-    await maybeRefund(args.userId, resolved, creditCost, reason, true);
+    // Một điểm hoàn duy nhất: fetch throw (mạng) hoặc HTTP 5xx;
+    // HTTP 4xx không hoàn vì request sai từ phía gọi.
+    const isInfraError =
+      !(err instanceof ProviderHttpError) || err.status >= 500;
+    await maybeRefund(args.userId, resolved, creditCost, reason, isInfraError);
     throw err;
   }
 }
@@ -229,6 +242,7 @@ export async function generateEmbeddings(
         {},
         {
           requests: args.inputs.map((text) => ({
+            model: `models/${model}`,
             content: { parts: [{ text }] },
           })),
         }
@@ -237,8 +251,7 @@ export async function generateEmbeddings(
         const msg =
           ((json as { error?: { message?: string } } | null)?.error?.message) ??
           `Gemini HTTP ${status}`;
-        await maybeRefund(args.userId, resolved, creditCost, reason, status >= 500);
-        throw new Error(msg);
+        throw new ProviderHttpError(msg, status);
       }
       const j = json as { embeddings?: Array<{ values?: number[] }> };
       return {
@@ -257,8 +270,7 @@ export async function generateEmbeddings(
       const msg =
         ((json as { error?: { message?: string } } | null)?.error?.message) ??
         `HTTP ${status}`;
-      await maybeRefund(args.userId, resolved, creditCost, reason, status >= 500);
-      throw new Error(msg);
+      throw new ProviderHttpError(msg, status);
     }
     const j = json as {
       data?: Array<{ embedding?: number[] }>;
@@ -273,8 +285,11 @@ export async function generateEmbeddings(
       },
     };
   } catch (err) {
-    // fetch throw = lỗi mạng → luôn đủ điều kiện hoàn tiền system.
-    await maybeRefund(args.userId, resolved, creditCost, reason, true);
+    // Một điểm hoàn duy nhất: fetch throw (mạng) hoặc HTTP 5xx;
+    // HTTP 4xx không hoàn vì request sai từ phía gọi.
+    const isInfraError =
+      !(err instanceof ProviderHttpError) || err.status >= 500;
+    await maybeRefund(args.userId, resolved, creditCost, reason, isInfraError);
     throw err;
   }
 }

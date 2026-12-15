@@ -321,8 +321,9 @@ export async function previewInvitationAction(
     if (
       (data.email as string).toLowerCase() !== (user.email ?? "").toLowerCase()
     ) {
+      // Không lộ email người được mời cho kẻ cầm link lạ.
       return {
-        error: `Lời mời này dành cho email khác (${data.email})`,
+        error: "Lời mời này dành cho một địa chỉ email khác",
         data: null,
       };
     }

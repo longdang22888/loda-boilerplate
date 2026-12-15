@@ -96,13 +96,15 @@ export async function enqueueJob(args: {
 
 function makeContext(
   admin: ReturnType<typeof createAdminClient>,
-  job: JobRecord
+  job: JobRecord,
+  onTotal: (total: number) => void
 ): JobContext {
   return {
     jobId: job.id,
     userId: job.user_id,
     projectId: job.project_id,
     async updateProgress(progress: number, total: number, message?: string) {
+      onTotal(total);
       await admin
         .from("background_jobs")
         .update({
@@ -147,7 +149,11 @@ export async function executeJob(jobId: string): Promise<void> {
   const job = toRecord(rows[0]);
 
   const handler = getJobHandler(job.type);
-  const ctx = makeContext(admin, job);
+  // Snapshot total lúc claim (thường 0) — handler cập nhật qua updateProgress.
+  let lastTotal = job.total;
+  const ctx = makeContext(admin, job, (total) => {
+    lastTotal = total;
+  });
   try {
     const result = await handler.run(
       job.payload as Record<string, unknown>,
@@ -159,8 +165,8 @@ export async function executeJob(jobId: string): Promise<void> {
       .update({
         status: "completed",
         result: result as unknown as Record<string, unknown>,
-        progress: job.total > 0 ? job.total : 1,
-        total: job.total > 0 ? job.total : 1,
+        progress: lastTotal > 0 ? lastTotal : 1,
+        total: lastTotal > 0 ? lastTotal : 1,
         finished_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })

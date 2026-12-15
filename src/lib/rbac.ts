@@ -19,7 +19,7 @@ export async function getProjectRole(
   userId: string
 ): Promise<ProjectRole | null> {
   const admin = createAdminClient();
-  const { data } = await admin
+  const { data, error: memberError } = await admin
     .from("project_members")
     .select("role")
     .eq("project_id", projectId)
@@ -27,7 +27,18 @@ export async function getProjectRole(
     .single();
   if (data?.role) return (data.role as string) as ProjectRole;
 
-  // Fallback single-owner cho DB chưa chạy migration 0012.
+  // Fallback single-owner CHỈ khi bảng members chưa có dữ liệu của project
+  // (DB chưa chạy migration 0012) hoặc bảng chưa tồn tại (42P01).
+  // Nếu project đã có member mà user không trong đó → null, kể cả khi
+  // user từng là người tạo project (đã rời/chuyển owner).
+  const { count, error: countError } = await admin
+    .from("project_members")
+    .select("user_id", { count: "exact", head: true })
+    .eq("project_id", projectId);
+  const tableMissing =
+    memberError?.code === "42P01" || countError?.code === "42P01";
+  if ((count ?? 0) > 0 && !tableMissing) return null;
+
   const { data: project } = await admin
     .from("projects")
     .select("user_id")
