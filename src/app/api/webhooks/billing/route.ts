@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PACKAGES, isPurchasablePackage } from "@/lib/billing/plans";
 import { getBillingGateway } from "@/lib/billing/gateway";
+import { sendTransactionalEmail } from "@/lib/email/client";
+import { paymentReceiptEmail } from "@/lib/email/templates";
 
 /**
  * Webhook thanh toán — idempotent, xác thực theo từng cổng trong
@@ -69,5 +71,42 @@ export async function POST(request: Request) {
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
+  const applied = (data ?? {}) as {
+    deduped?: boolean;
+    plan?: string;
+    balance_after?: number;
+  };
+
+  // Biên lai: chỉ gửi khi chốt đơn mới (không dedup). Lỗi mail không bao giờ
+  // được trả 500 cho SePay vì đơn đã paid trong DB — client tự no-op + log.
+  if (!applied.deduped) {
+    try {
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("email, plan, plan_expires_at")
+        .eq("id", order.user_id as string)
+        .single();
+      const to = (profile?.email as string | undefined) ?? null;
+      if (to) {
+        await sendTransactionalEmail({
+          userId: order.user_id as string,
+          to,
+          kind: "receipt",
+          refKey: parsed.orderCode,
+          template: paymentReceiptEmail({
+            orderCode: parsed.orderCode,
+            packageName: pkg.name,
+            amountVnd: order.amount_vnd as number,
+            plan: (profile?.plan as string | undefined) ?? pkg.plan ?? "free",
+            expiresAt: (profile?.plan_expires_at as string | null | undefined) ?? null,
+            balanceAfter: applied.balance_after ?? null,
+          }),
+        });
+      }
+    } catch {
+      // Đã log vào email_logs bên trong client — bỏ qua để trả 200.
+    }
+  }
+
   return NextResponse.json({ ok: true, result: data });
 }
