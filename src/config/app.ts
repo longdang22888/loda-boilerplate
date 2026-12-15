@@ -22,6 +22,7 @@ export const appConfig = {
     billing: true,
     jobs: true,
     aiProviders: true,
+    storage: true,
   },
 } as const;
 
