@@ -31,7 +31,10 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   const isProtected =
-    pathname.startsWith("/projects") || pathname.startsWith("/dashboard");
+    pathname.startsWith("/projects") ||
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/billing") ||
+    pathname.startsWith("/admin");
 
   if (isProtected && !user) {
     const url = request.nextUrl.clone();
