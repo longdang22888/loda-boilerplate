@@ -1,64 +1,44 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PACKAGES, isPurchasablePackage } from "@/lib/billing/plans";
-
-const ORDER_CODE_RE = /LODA[A-HJ-KM-NP-Z2-9]{6,8}/;
-
-function unauthorized(): NextResponse {
-  return NextResponse.json({ error: "Sai API key" }, { status: 401 });
-}
+import { getBillingGateway } from "@/lib/billing/gateway";
 
 /**
- * Webhook SePay — idempotent, xác thực theo header chuẩn của SePay:
- *   Authorization: Apikey <SEPAY_API_KEY>
- * Chỉ xử lý tiền VÀO (transferType === "in"), tách order_code từ nội dung
- * chuyển khoản, kiểm tra đủ tiền rồi gọi RPC apply_billing_order (nguyên tử).
- * Trả 200 cho mọi từ chối nghiệp vụ để SePay không retry vô ích.
+ * Webhook thanh toán — idempotent, xác thực theo từng cổng trong
+ * BillingGateway. Chỉ gọi RPC apply_billing_order khi parse ra payment
+ * hợp lệ và đủ tiền. Trả 200 cho mọi từ chối nghiệp vụ để cổng
+ * không retry vô ích; 500 chỉ khi lỗi DB thật.
  */
 export async function POST(request: Request) {
-  const configured = process.env.SEPAY_API_KEY;
-  if (!configured) {
-    return NextResponse.json({ error: "Chưa cấu hình SEPAY_API_KEY" }, { status: 500 });
-  }
-  const header = request.headers.get("authorization") ?? "";
-  const expected = `Apikey ${configured}`;
-  const a = Buffer.from(header);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return unauthorized();
+  let gateway;
+  try {
+    gateway = getBillingGateway();
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Cổng thanh toán lỗi" },
+      { status: 500 }
+    );
   }
 
-  const body = (await request.json().catch(() => null)) as {
-    transferType?: string;
-    transferAmount?: number | string;
-    content?: string;
-    description?: string;
-    referenceCode?: string;
-    id?: number | string;
-  } | null;
-  if (!body) return NextResponse.json({ ok: false, ignored: "payload rỗng" });
-
-  if (body.transferType !== "in") {
-    return NextResponse.json({ ok: false, ignored: "không phải tiền vào" });
+  try {
+    gateway.assertAuthorized(request);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Không ủy quyền";
+    const status = msg.includes("Chưa cấu hình") ? 500 : 401;
+    return NextResponse.json({ error: msg }, { status });
   }
 
-  const text = `${body.content ?? ""} ${body.description ?? ""}`.toUpperCase();
-  const match = text.match(ORDER_CODE_RE);
-  if (!match) {
-    return NextResponse.json({ ok: false, ignored: "không thấy order_code" });
-  }
-  const orderCode = match[0];
-  const gatewayTxId = String(body.referenceCode ?? body.id ?? "");
-  if (!gatewayTxId) {
-    return NextResponse.json({ ok: false, ignored: "thiếu mã giao dịch" });
+  const body = await request.json().catch(() => null);
+  const parsed = gateway.parseWebhookBody(body);
+  if (parsed.type === "ignore") {
+    return NextResponse.json({ ok: false, ignored: parsed.reason });
   }
 
   const admin = createAdminClient();
   const { data: order, error: orderError } = await admin
     .from("billing_orders")
     .select("id, user_id, package_id, amount_vnd, status")
-    .eq("order_code", orderCode)
+    .eq("order_code", parsed.orderCode)
     .single();
   if (orderError || !order) {
     return NextResponse.json({ ok: false, ignored: "đơn không tồn tại" });
@@ -69,9 +49,7 @@ export async function POST(request: Request) {
   if (order.status !== "pending") {
     return NextResponse.json({ ok: false, ignored: "đơn không pending" });
   }
-
-  const paid = Number(body.transferAmount ?? 0);
-  if (!Number.isFinite(paid) || paid < (order.amount_vnd as number)) {
+  if (parsed.amount < (order.amount_vnd as number)) {
     return NextResponse.json({ ok: false, ignored: "số tiền chưa đủ" });
   }
 
@@ -81,15 +59,14 @@ export async function POST(request: Request) {
   const pkg = PACKAGES[order.package_id as keyof typeof PACKAGES];
 
   const { data, error } = await admin.rpc("apply_billing_order", {
-    p_order_code: orderCode,
-    p_gateway_tx_id: gatewayTxId,
+    p_order_code: parsed.orderCode,
+    p_gateway_tx_id: parsed.gatewayTxId,
     p_plan: pkg.plan,
     p_credits: pkg.credits,
     p_duration_days: pkg.durationDays,
-    p_payload: body as unknown as Record<string, unknown>,
+    p_payload: parsed.raw as unknown as Record<string, unknown>,
   });
   if (error) {
-    // Lỗi DB thật (không phải nghiệp vụ) → 500 để SePay retry.
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
   return NextResponse.json({ ok: true, result: data });

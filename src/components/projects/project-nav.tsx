@@ -2,13 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { getProjectNavItems } from "@/config/app";
 
-const items = [
-  { slug: "overview", label: "Overview" },
-  { slug: "connectors", label: "Connectors" },
-  { slug: "chat", label: "AI Chat" },
-  { slug: "billing", label: "Billing" },
-];
+/** Billing đã tách lên cấp tài khoản (/billing) — không còn là tab project. */
+const items = getProjectNavItems();
 
 export function ProjectNav({ projectId }: { projectId: string }) {
   const pathname = usePathname();

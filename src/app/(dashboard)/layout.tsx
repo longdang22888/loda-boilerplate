@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { appConfig } from "@/config/app";
 import { ProjectSwitcher } from "@/components/projects/project-switcher";
 import { SignOutButton } from "@/components/projects/sign-out-button";
 
@@ -34,7 +35,7 @@ export default async function DashboardLayout({
   return (
     <div className="flex min-h-screen">
       <aside className="flex w-60 shrink-0 flex-col border-r border-border p-3">
-        <div className="mb-2 px-1 text-sm font-semibold">loda-boilerplate</div>
+        <div className="mb-2 px-1 text-sm font-semibold">{appConfig.name}</div>
         <ProjectSwitcher
           projects={projects ?? []}
           currentId={null}
@@ -46,6 +47,14 @@ export default async function DashboardLayout({
           >
             Projects
           </Link>
+          {appConfig.features.billing && (
+            <Link
+              href="/billing"
+              className="rounded px-2 py-1.5 hover:bg-muted"
+            >
+              Billing
+            </Link>
+          )}
         </nav>
         <div className="mt-auto rounded-md border border-border bg-card p-3 text-xs">
           <div className="truncate font-medium">

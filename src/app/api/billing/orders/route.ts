@@ -1,33 +1,12 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PACKAGES, isPurchasablePackage } from "@/lib/billing/plans";
-
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
-function generateOrderCode(): string {
-  const bytes = crypto.randomBytes(7);
-  let suffix = "";
-  for (const b of bytes) suffix += CODE_ALPHABET[b % CODE_ALPHABET.length];
-  return `LODA${suffix}`;
-}
-
-function sepayQrUrl(orderCode: string, amountVnd: number): string | null {
-  const bank = process.env.SEPAY_BANK_CODE;
-  const acc = process.env.SEPAY_ACCOUNT_NUMBER;
-  if (!bank || !acc) return null;
-  const params = new URLSearchParams({
-    acc,
-    bank,
-    amount: String(amountVnd),
-    des: orderCode,
-  });
-  return `https://qr.sepay.vn/img?${params.toString()}`;
-}
+import { buildOrderCode } from "@/lib/billing/order-code";
+import { getBillingGateway } from "@/lib/billing/gateway";
 
 /**
- * Tạo đơn pending + trả link VietQR SePay.
+ * Tạo đơn pending + trả link VietQR qua BillingGateway (`BILLING_PROVIDER`).
  * Body: { package_id: "pro" | "agency" | "credits_500" }
  */
 export async function POST(request: Request) {
@@ -37,6 +16,16 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
 
+  let gateway;
+  try {
+    gateway = getBillingGateway();
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Cổng thanh toán lỗi" },
+      { status: 500 }
+    );
+  }
+
   const body = (await request.json().catch(() => null)) as {
     package_id?: string;
   } | null;
@@ -45,17 +34,21 @@ export async function POST(request: Request) {
   }
   const pkg = PACKAGES[body.package_id];
 
-  const qrPreview = sepayQrUrl("LODAXXXX", pkg.priceVnd);
-  if (!qrPreview) {
+  // Fail-fast khi thiếu cấu hình cổng thanh toán, trước khi ghi đơn.
+  let preview: { qrUrl: string };
+  try {
+    preview = gateway.createCheckout({ orderCode: "PREVIEW", amountVnd: pkg.priceVnd });
+    void preview;
+  } catch (err) {
     return NextResponse.json(
-      { error: "Chưa cấu hình SEPAY_BANK_CODE / SEPAY_ACCOUNT_NUMBER" },
+      { error: err instanceof Error ? err.message : "Cổng thanh toán lỗi" },
       { status: 500 }
     );
   }
 
   const admin = createAdminClient();
   for (let attempt = 0; attempt < 2; attempt++) {
-    const orderCode = generateOrderCode();
+    const orderCode = buildOrderCode();
     const { data, error } = await admin
       .from("billing_orders")
       .insert({
@@ -63,18 +56,22 @@ export async function POST(request: Request) {
         order_code: orderCode,
         package_id: pkg.id,
         amount_vnd: pkg.priceVnd,
-        gateway: "sepay",
+        gateway: gateway.id,
         status: "pending",
       })
       .select("order_code, amount_vnd")
       .single();
     if (!error && data) {
+      const checkout = gateway.createCheckout({
+        orderCode: data.order_code as string,
+        amountVnd: data.amount_vnd as number,
+      });
       return NextResponse.json({
         order_code: data.order_code,
         amount_vnd: data.amount_vnd,
         package_name: pkg.name,
-        qr_url: sepayQrUrl(data.order_code as string, data.amount_vnd as number),
-        account_name: process.env.SEPAY_ACCOUNT_NAME ?? null,
+        qr_url: checkout.qrUrl,
+        account_name: checkout.accountName,
       });
     }
     // Trùng order_code (xác suất ~0) → thử lại 1 lần; lỗi khác trả luôn.

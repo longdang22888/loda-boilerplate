@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptJson, verifyOAuthState } from "@/lib/crypto";
+import { isSupportedProvider } from "@/connectors/registry";
 import {
   exchangeGoogleCode,
   fetchGoogleUserEmail,
@@ -33,6 +34,8 @@ export async function GET(request: Request) {
   try {
     const payload = verifyOAuthState(state);
     if (payload.userId !== user.id) return fail("State không khớp user");
+    // DB không còn CHECK provider — validate ở tầng app (registry).
+    if (!isSupportedProvider(payload.provider)) return fail("Provider không hỗ trợ");
 
     const credentials = await exchangeGoogleCode(code);
     const accountLabel = await fetchGoogleUserEmail(credentials.access_token);
