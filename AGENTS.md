@@ -51,10 +51,11 @@ Khung này phi lĩnh vực: mọi chữ brand/gói/menu đọc từ `src/config/
 | `aiProviders` | `src/lib/ai/`, `src/app/actions/ai-keys.ts`, `src/app/(dashboard)/settings/ai/`, `src/components/ai/` | `0010` | Xóa 4 đường dẫn trên |
 | `storage` | `src/lib/files/`, `src/app/api/files/`, `src/components/files/` | `0011` (+ tạo private bucket trùng `STORAGE_BUCKET`) | Xóa 3 thư mục trên |
 | `teamRbac` | `src/lib/rbac.ts`, `src/app/actions/members.ts`, `src/app/(dashboard)/projects/[projectId]/members/`, `src/app/invite/` | `0012` (+ `0013` nới kind mail) | Xóa 4 đường dẫn trên |
+| `notifications` | `src/lib/notifications/`, `src/app/api/notifications/`, `src/components/notifications/` (+ dòng `<NotificationBell />` trong dashboard layout) | `0014` | Xóa 3 thư mục + dòng bell |
 
 ## Migrations (`supabase/migrations/`, chạy lần lượt trên SQL Editor)
 
-- `0001` schema lõi (profiles, projects, provider_accounts, project_connections, billing_orders, agent_runs) · `0002` unique upsert accounts · `0003` khóa cột billing + siết RLS connections · `0004` ledger + RPC billing · `0005` nới CHECK provider/plan/gateway · `0006` realtime billing · `0007` email_logs · `0008` RPC grant_credits · `0009` background_jobs · `0010` user_ai_keys · `0011` stored_files · `0012` team-rbac · `0013` nới kind mail invite.
+- `0001` schema lõi (profiles, projects, provider_accounts, project_connections, billing_orders, agent_runs) · `0002` unique upsert accounts · `0003` khóa cột billing + siết RLS connections · `0004` ledger + RPC billing · `0005` nới CHECK provider/plan/gateway · `0006` realtime billing · `0007` email_logs · `0008` RPC grant_credits · `0009` background_jobs · `0010` user_ai_keys · `0011` stored_files · `0012` team-rbac · `0013` nới kind mail invite · `0014` notifications.
 
 ## Quy tắc bắt buộc
 

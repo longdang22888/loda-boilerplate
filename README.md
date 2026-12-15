@@ -29,5 +29,6 @@ Deploy: `docker build -t app .` → Coolify hoặc `docker-compose.prod.yml` + C
 | ai-providers | `aiProviders` | `src/lib/ai/`, `src/app/actions/ai-keys.ts`, `settings/ai/`, `src/components/ai/` |
 | storage-files | `storage` | `src/lib/files/`, `src/app/api/files/`, `src/components/files/` |
 | team-rbac | `teamRbac` | `src/lib/rbac.ts`, `src/app/actions/members.ts`, `projects/[projectId]/members/`, `src/app/invite/` |
+| notifications | `notifications` | `src/lib/notifications/`, `src/app/api/notifications/`, `src/components/notifications/` |
 
 Chi tiết kiến trúc và quy ước cho AI agent xem `AGENTS.md`.
