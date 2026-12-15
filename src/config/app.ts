@@ -23,13 +23,16 @@ export const appConfig = {
     jobs: true,
     aiProviders: true,
     storage: true,
+    teamRbac: true,
   },
 } as const;
 
 export type FeatureKey = keyof typeof appConfig.features;
 
+export type ProjectNavSlug = "overview" | "connectors" | "chat" | "members";
+
 export type ProjectNavItem = {
-  slug: "overview" | "connectors" | "chat";
+  slug: ProjectNavSlug;
   label: string;
   feature: FeatureKey | null;
 };
@@ -38,6 +41,7 @@ const PROJECT_NAV_ITEMS: ProjectNavItem[] = [
   { slug: "overview", label: "Overview", feature: null },
   { slug: "connectors", label: "Connectors", feature: "connectors" },
   { slug: "chat", label: "AI Chat", feature: "aiChat" },
+  { slug: "members", label: "Members", feature: "teamRbac" },
 ];
 
 /** Tab trong từng project — tự ẩn module bị tắt trong features. */

@@ -15,7 +15,7 @@ const TITLES: Record<Mode, { submit: string; hint: string }> = {
 };
 
 /** Form email/password 3 chế độ — dùng chung Supabase Auth + /auth/callback. */
-export function EmailAuthForm() {
+export function EmailAuthForm({ next }: { next?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
@@ -44,19 +44,25 @@ export function EmailAuthForm() {
       const supabase = createClient();
       const origin = window.location.origin;
       try {
+        const afterAuth = next && next !== "" ? next : "/projects";
         if (mode === "login") {
           const { error } = await supabase.auth.signInWithPassword({
             email: mail,
             password,
           });
           if (error) throw error;
-          router.push("/projects");
+          router.push(afterAuth);
           router.refresh();
         } else if (mode === "signup") {
           const { data, error } = await supabase.auth.signUp({
             email: mail,
             password,
-            options: { emailRedirectTo: `${origin}/auth/callback` },
+            options: {
+              emailRedirectTo:
+                next && next !== ""
+                  ? `${origin}/auth/callback?next=${encodeURIComponent(next)}`
+                  : `${origin}/auth/callback`,
+            },
           });
           if (error) throw error;
           setMsg(
@@ -65,7 +71,7 @@ export function EmailAuthForm() {
               : "Kiểm tra hộp thư để xác minh email rồi đăng nhập."
           );
           if (data.session) {
-            router.push("/projects");
+            router.push(afterAuth);
             router.refresh();
           }
         } else {

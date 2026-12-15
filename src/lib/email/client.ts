@@ -2,7 +2,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
 import type { EmailTemplate } from "./templates";
 
-export type EmailKind = "receipt" | "renewal_3d" | "plan_expired";
+export type EmailKind =
+  | "receipt"
+  | "renewal_3d"
+  | "plan_expired"
+  | "team_invite";
 
 export type SendResult =
   | { ok: true; providerId: string | null }

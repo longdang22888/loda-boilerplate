@@ -74,6 +74,27 @@ export function renewalReminderEmail(args: {
   };
 }
 
+/** Lời mời vào project — link chấp nhận có token dùng 1 lần. */
+export function projectInvitationEmail(args: {
+  projectName: string;
+  inviterEmail: string;
+  role: string;
+  acceptUrl: string;
+  expiresInDays: number;
+}): EmailTemplate {
+  const subject = `[${appConfig.name}] Bạn được mời vào project ${args.projectName} (quyền ${args.role})`;
+  return {
+    subject,
+    html: shell(
+      "Lời mời tham gia project",
+      `<p><b>${args.inviterEmail}</b> mời bạn tham gia project <b>${args.projectName}</b> với quyền <b>${args.role}</b>.</p>
+<p>Link hết hạn sau ${args.expiresInDays} ngày và chỉ dùng cho đúng email được mời.</p>
+<p><a href="${args.acceptUrl}">Chấp nhận lời mời</a></p>`
+    ),
+    text: `${subject}\nChấp nhận tại: ${args.acceptUrl}\nHết hạn sau ${args.expiresInDays} ngày.`,
+  };
+}
+
 /** Báo gói đã về free — credit còn dư giữ nguyên. */
 export function planExpiredEmail(args: { billingUrlText?: string }): EmailTemplate {
   const subject = `[${appConfig.name}] Gói đã chuyển về Free`;

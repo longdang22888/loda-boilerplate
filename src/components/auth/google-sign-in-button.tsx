@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { useTransition } from "react";
 
-export function GoogleSignInButton() {
+export function GoogleSignInButton({ next }: { next?: string }) {
   const [pending, startTransition] = useTransition();
 
   return (
@@ -15,11 +15,13 @@ export function GoogleSignInButton() {
       onClick={() =>
         startTransition(async () => {
           const supabase = createClient();
+          const redirectTo =
+            next != null && next !== ""
+              ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`
+              : `${window.location.origin}/auth/callback`;
           await supabase.auth.signInWithOAuth({
             provider: "google",
-            options: {
-              redirectTo: `${window.location.origin}/auth/callback`,
-            },
+            options: { redirectTo },
           });
         })
       }

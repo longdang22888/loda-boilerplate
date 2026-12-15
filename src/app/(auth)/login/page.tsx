@@ -1,12 +1,18 @@
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { EmailAuthForm } from "@/components/auth/email-auth-form";
 
+function safeNext(raw?: string): string | undefined {
+  if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
+  return undefined;
+}
+
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const params = await searchParams;
+  const next = safeNext(params.next);
   const errorMsg: Record<string, string> = {
     auth_callback_failed: "Đăng nhập thất bại — thử lại hoặc dùng email.",
   };
@@ -24,14 +30,14 @@ export default async function LoginPage({
           </p>
         )}
         <div className="mt-6">
-          <GoogleSignInButton />
+          <GoogleSignInButton next={next} />
         </div>
         <div className="my-4 flex items-center gap-2 text-xs text-muted-foreground">
           <span className="h-px flex-1 bg-border" />
           hoặc
           <span className="h-px flex-1 bg-border" />
         </div>
-        <EmailAuthForm />
+        <EmailAuthForm next={next} />
       </div>
     </main>
   );
