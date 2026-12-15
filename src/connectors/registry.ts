@@ -88,8 +88,8 @@ export async function getAuthorizedConnectorClient(
     throw new Error("Không có quyền với connector account này");
   }
 
-  // Chặn SSRF: resource WordPress phải là URL công khai.
-  if (provider === "wordpress") {
+  // Chặn SSRF: resource dạng URL phải là host công khai (mọi provider).
+  if (/^https?:\/\//i.test(connection.resource_id)) {
     await assertPublicSiteUrl(connection.resource_id);
   }
 

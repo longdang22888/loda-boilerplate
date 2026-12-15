@@ -73,7 +73,7 @@ export async function assertConnectionLimit(
   }
 }
 
-/** Trừ credit qua RPC nguyên tử — dùng khi chạy AI (Chặng 3). */
+/** Trừ credit qua RPC nguyên tử — dùng khi gọi AI provider. */
 export async function spendCredits(
   admin: SupabaseClient,
   userId: string,

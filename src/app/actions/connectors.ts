@@ -30,7 +30,7 @@ async function requireUser() {
 }
 
 /**
- * Nối connector kiểu credentials (WordPress, WooCommerce…): đọc field theo
+ * Nối connector kiểu credentials (API key, username/password…): đọc field theo
  * `manifest.credentialFields` → testConnection → mã hóa lưu
  * provider_accounts → gắn resource đầu tiên vào project_connections.
  * Chỉ lưu DB khi testConnection trả `ok: true`.
@@ -133,7 +133,7 @@ export async function connectCredentialsAction(
   }
 }
 
-/** Gắn 1 resource (site GSC…) của provider_account vào project. */
+/** Gắn 1 resource (site, property, cửa hàng…) của provider_account vào project. */
 export async function attachResourceAction(
   formData: FormData
 ): Promise<ActionResult> {

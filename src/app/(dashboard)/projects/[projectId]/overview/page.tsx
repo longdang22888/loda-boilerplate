@@ -28,8 +28,8 @@ export default async function OverviewPage({
       </p>
       <ProjectNav projectId={projectId} />
       <div className="mt-6 rounded-md border border-border bg-card p-6 text-sm text-muted-foreground">
-        Overview tổng hợp dữ liệu Connectors sẽ đến ở Chặng 2 (GSC) và Chặng 3
-        (GA4). Khung layout + quyền truy cập đã sẵn sàng.
+        Tổng quan dữ liệu từ các connector đã gắn — khung layout + quyền truy
+        cập đã sẵn sàng, widget hiển thị theo từng adapter.
       </div>
     </div>
   );

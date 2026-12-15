@@ -6,7 +6,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 /**
  * Chạy thử 1-click qua `adapter.runTestAction` — mỗi connector tự định nghĩa
- * hành vi test (GSC đọc top keywords, WordPress tạo bài nháp…).
+ * hành vi test của mình (đọc thử, tạo bản nháp…).
  * Route này không còn biết gì về provider cụ thể.
  */
 export async function POST(request: Request) {

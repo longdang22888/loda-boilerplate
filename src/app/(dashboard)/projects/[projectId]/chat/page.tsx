@@ -24,8 +24,8 @@ export default async function ChatPage({
       <h1 className="text-xl font-semibold">AI Chat</h1>
       <ProjectNav projectId={projectId} />
       <div className="mt-4 rounded-md border border-border bg-card p-6 text-sm text-muted-foreground">
-        Vercel AI SDK + dynamic tools theo connector đang bật — Chặng 3.
-        Confirmation UI cho tool write cũng ở chặng này.
+        Trò chuyện với AI dùng dynamic tools theo connector đang bật.
+        Tool ghi dữ liệu luôn yêu cầu xác nhận (Confirmation UI) trước khi chạy.
       </div>
     </div>
   );

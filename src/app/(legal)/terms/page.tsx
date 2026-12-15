@@ -14,7 +14,7 @@ export default function TermsPage() {
         <li>Cung cấp thông tin đăng ký chính xác và bảo mật tài khoản.</li>
         <li>
           Chỉ kết nối tài khoản/dịch vụ mà bạn có quyền sử dụng; tuân thủ điều
-          khoản của từng nhà cung cấp (Google, WordPress…).
+          khoản của từng nhà cung cấp dịch vụ bên thứ ba.
         </li>
         <li>
           Không dùng dịch vụ cho hành vi vi phạm pháp luật, spam hoặc gây quá
