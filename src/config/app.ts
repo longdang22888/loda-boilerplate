@@ -21,6 +21,7 @@ export const appConfig = {
     aiChat: true,
     billing: true,
     jobs: true,
+    aiProviders: true,
   },
 } as const;
 
